@@ -1,0 +1,17 @@
+name: one_ble_connect_workspace
+publish_to: none
+
+environment:
+  sdk: ^3.12.0
+
+workspace:
+  - packages/one_ble_connect
+  - packages/one_ble_connect/example
+  - packages/one_ble_connect_platform_interface
+  - packages/one_ble_connect_android
+  - packages/one_ble_connect_darwin
+  - packages/one_ble_connect_testing
+  - packages/conformance
+
+dev_dependencies:
+  lints: ^6.1.0

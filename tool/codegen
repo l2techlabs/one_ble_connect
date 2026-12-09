@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+# Regenerates all Pigeon code. Usage: tool/codegen
+set -euo pipefail
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+for pkg in one_ble_connect_android one_ble_connect_darwin; do
+  (cd "$ROOT/packages/$pkg" && dart run pigeon --input pigeons/messages.dart)
+done
+# Keep generated Dart formatted the same way as hand-written code.
+dart format "$ROOT"/packages/*/lib/src/messages.g.dart >/dev/null

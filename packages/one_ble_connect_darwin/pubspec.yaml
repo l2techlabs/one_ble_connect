@@ -1,0 +1,32 @@
+name: one_ble_connect_darwin
+description: iOS implementation of the one_ble_connect Bluetooth Low Energy plugin. Apps should depend on one_ble_connect instead.
+version: 1.0.0-alpha.0
+repository: https://github.com/l2techlabs/one_ble_connect/tree/main/packages/one_ble_connect_darwin
+issue_tracker: https://github.com/l2techlabs/one_ble_connect/issues
+resolution: workspace
+
+environment:
+  sdk: ^3.12.0
+  flutter: '>=3.44.0'
+
+# iOS only in Stage 1. Swift sources live in darwin/ (sharedDarwinSource) so
+# macOS can be switched on in Stage 2 by adding a macos entry here.
+flutter:
+  plugin:
+    implements: one_ble_connect
+    platforms:
+      ios:
+        pluginClass: OneBleConnectPlugin
+        dartPluginClass: OneBleConnectDarwin
+        sharedDarwinSource: true
+
+dependencies:
+  flutter:
+    sdk: flutter
+  meta: ^1.16.0
+  one_ble_connect_platform_interface: 1.0.0-alpha.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  pigeon: ^30.0.4

@@ -1,0 +1,30 @@
+name: one_ble_connect_android
+description: Android implementation of the one_ble_connect Bluetooth Low Energy plugin. Apps should depend on one_ble_connect instead.
+version: 1.0.0-alpha.0
+repository: https://github.com/l2techlabs/one_ble_connect/tree/main/packages/one_ble_connect_android
+issue_tracker: https://github.com/l2techlabs/one_ble_connect/issues
+resolution: workspace
+
+environment:
+  sdk: ^3.12.0
+  flutter: '>=3.44.0'
+
+flutter:
+  plugin:
+    implements: one_ble_connect
+    platforms:
+      android:
+        package: com.l2techlabs.one_ble_connect
+        pluginClass: OneBleConnectPlugin
+        dartPluginClass: OneBleConnectAndroid
+
+dependencies:
+  flutter:
+    sdk: flutter
+  meta: ^1.16.0
+  one_ble_connect_platform_interface: 1.0.0-alpha.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  pigeon: ^30.0.4
