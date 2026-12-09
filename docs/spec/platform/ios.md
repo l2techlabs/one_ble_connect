@@ -20,7 +20,7 @@
 4. **The app must hold a strong reference to every `CBPeripheral` it wants to use.** "You must retain a local copy of the peripheral if you want to perform commands on it." Deallocating a peripheral implicitly cancels its connection. [didDiscover] [connect]
 5. **No timeouts anywhere in Core Bluetooth for connect.** "Attempts to connect to a peripheral don't time out." All timeouts are ours (Dart core), implemented by calling `cancelPeripheralConnection(_:)`. [connect]
 6. **Attributes are invalid after disconnect.** "All services, characteristics, and characteristic descriptors a peripheral become invalidated after it disconnects." Our handles must be re-resolved after every reconnect. [didDisconnect]
-7. **No Bluetooth in the iOS Simulator.** Every row below is paper-only until Phase 4/5 runs it on a real iPhone. (Stated in the AccessorySetupKit sample: "you can't run this sample in Simulator — you'll need to run it on a device." [ASK-sample])
+7. **No Bluetooth in the iOS Simulator** (project knowledge, see CLAUDE.md; Apple's AccessorySetupKit sample only says of itself "you can't run this sample in Simulator — you'll need to run it on a device." [ASK-sample]). Every row below is paper-only until Phase 4/5 runs it on a real iPhone.
 
 ---
 
@@ -36,7 +36,7 @@
 - `unknown` is temporary after init or reset; `resetting` means the connection to the system service was momentarily lost and will come back. [state-unknown] [state-resetting]
 - `unsupported` = "this device doesn't support the Bluetooth low energy central or client role." [state-unsupported]
 - `unauthorized` = app not authorized for the role. [state-unauthorized]
-- **State only exists once a manager has been created.** There is no static "adapter state" query. Creating a manager is also what triggers the permission prompt (see 2.2). So our `prepare()`/state stream must lazily create the manager.
+- **State only exists once a manager has been created.** There is no static "adapter state" query. Creating a manager is expected to trigger the prompt (**UNCONFIRMED**, see 2.2). So our `prepare()`/state stream must lazily create the manager.
 - **Power alert:** `CBCentralManagerOptionShowPowerAlertKey` (iOS 7, default **true**) makes the system warn the user if Bluetooth is off when the manager is created. `CBPeripheralManagerOptionShowPowerAlertKey` is the same for the peripheral manager. [ShowPowerAlert] [PM-init-options]
 - **No API to turn Bluetooth on** or to open the Bluetooth settings page. Absent from `CBCentralManager`/`CBManager`. → `enableAdapter()` must throw `BleNotSupported` on iOS.
 
@@ -130,7 +130,7 @@
 - **Auto-reconnect policies:**
   - The Dart core implements backoff reconnect on all iOS versions (call `connect` again).
   - A **pending** connect is itself an OS-level "reconnect when in range" that survives backgrounding and, with state restoration, app termination. Apple's door-lock example relies on exactly this. [guide-background]
-  - iOS 17+: `CBConnectPeripheralOptionEnableAutoReconnect` lets the system reconnect after a link drop and reports `isReconnecting`. Note: the delegate method's reference page shows "iOS 5.0", which contradicts the option it belongs to (iOS 17). Treat it as iOS 17+. **UNCONFIRMED** which version is correct.
+  - iOS 17+: `CBConnectPeripheralOptionEnableAutoReconnect` lets the system reconnect after a link drop and reports `isReconnecting`. Note: the delegate method's reference page shows "iOS 5.0", which contradicts the option it belongs to (iOS 17). Treat it as iOS 17+. **UNCONFIRMED** which version is correct. (Same kind of mismatch: `peripheralIsReady(toSendWriteWithoutResponse:)` shows iOS 5.0 while its companion `canSendWriteWithoutResponse` is iOS 11; `CBConnectionEventMatchingOption`/`CBConnectionEvent` show iOS 5.0 while every API that uses them, and the option values `peripheralUUIDs`/`serviceUUIDs`, are iOS 13. We treat the companion API's version as the real one.)
   - → Policy `ReconnectPolicy.system` (or similar) only on iOS 17+; otherwise `BleNotSupported` or fall back to Dart backoff (Q6).
 - `CBConnectPeripheralOptionEnableTransportBridgingKey` (iOS 13, classic profiles) and `CBConnectPeripheralOptionRequiresANCS` (iOS 13): out of scope (Classic / ANCS). [transportBridging] [requiresANCS]
 
@@ -157,7 +157,7 @@
 | Write char | `writeValue(_:for:type:)` (`.withResponse` → `peripheral(_:didWriteValueFor:error:)`; `.withoutResponse` → no callback) | 5 | [writeValue-char] [writeType] |
 | Write descriptor | `writeValue(_:for:)` (descriptor) | 5 | [writeValue-desc] |
 | Notify / indicate | `setNotifyValue(_:for:)` → `peripheral(_:didUpdateNotificationStateFor:error:)`, values via `didUpdateValueFor` | 5 | [setNotify] |
-| Write-without-response flow control | `canSendWriteWithoutResponse` + `peripheralIsReady(toSendWriteWithoutResponse:)` | **11** | [canSendWWR] [isReadyWWR] |
+| Write-without-response flow control | `canSendWriteWithoutResponse` + `peripheralIsReady(toSendWriteWithoutResponse:)` | **11** (callback page says 5.0, see 3.3) | [canSendWWR] [isReadyWWR] |
 | Services changed | `peripheral(_:didModifyServices:)` | 7 | [didModifyServices] |
 | Name changes | `peripheralDidUpdateName(_:)` | — | [CBPeripheralDelegate] |
 
@@ -222,13 +222,13 @@ Quirks and limits:
   - Peripheral: `CBPeripheralManagerRestoredStateServicesKey` (published services incl. characteristics, descriptors, subscribed centrals), `...AdvertisementDataKey`. [restored-pm-services] [restored-pm-adv]
 - If the dictionary is missing items, the app must restore the rest itself. [willRestore-central] [willRestore-peripheral]
 - **Scene-based apps** (`UISceneDelegate`): `launchOptions` is always nil, so `UIApplicationLaunchOptionsBluetoothCentralsKey`/`...PeripheralsKey` are not delivered. Apple now says: generate a stable id, persist it (e.g. `UserDefaults`), and pass it on **every** launch. [CM-restoration-options] [restoreId-central] [restoreId-peripheral]
-- **Consequence for a Flutter plugin:** the managers must be created **natively at app launch** (in plugin registration), not lazily when Dart first calls us, or the restore callback may be missed. Dart may not be running yet when `willRestoreState` fires, so the native side must buffer the restored state until the Dart side subscribes. **UNCONFIRMED** how long iOS waits for the manager to be created after a background relaunch.
+- **Consequence for a Flutter plugin (our inference, not stated by Apple):** the managers must be created **natively at app launch** (in plugin registration), not lazily when Dart first calls us, or the restore callback may be missed. Dart may not be running yet when `willRestoreState` fires, so the native side must buffer the restored state until the Dart side subscribes. **UNCONFIRMED** how long iOS waits for the manager to be created after a background relaunch.
 - → Restoration is opt-in in our API (it requires the background mode and a restore id). The restore id should be fixed by the plugin per role (e.g. `com.l2techlabs.one_ble_connect.central`) unless the app overrides it (Q10).
 
 ### 3.9 Connection events (`registerForConnectionEvents`)
 | Native | Min iOS | Source |
 |---|---|---|
-| `CBCentralManager.registerForConnectionEvents(options:)` with `CBConnectionEventMatchingOption.peripheralUUIDs` / `.serviceUUIDs` | 13 | [registerConnEvents] [connEventMatching] |
+| `CBCentralManager.registerForConnectionEvents(options:)` with `CBConnectionEventMatchingOption.peripheralUUIDs` / `.serviceUUIDs` | 13 (type page says 5.0, see 3.3) | [registerConnEvents] [connEventMatching] |
 | `centralManager(_:connectionEventDidOccur:for:)` with `CBConnectionEvent.peerConnected` / `.peerDisconnected` | 13 | [connEventDidOccur] [CBConnectionEvent] |
 
 - Apple's text: "Register for an event notification when the central manager makes a connection matching the given options." [registerConnEvents]
@@ -273,12 +273,12 @@ Limits:
 
 - **Only two keys are supported:** `CBAdvertisementDataLocalNameKey` and `CBAdvertisementDataServiceUUIDsKey`. "You receive an error if you specify any other keys." [startAdv] [guide-peripheral-best]
 - So **no** manufacturer data, service data, TX power, appearance, flags, connectable/non-connectable choice, interval or TX-power setting (absent).
-- **Space:** foreground: 28 bytes in the advertising PDU for name + UUIDs; if exhausted, 10 more bytes in the scan response for the local name only; UUIDs that don't fit go to an Apple-specific **overflow area**, discoverable only by iOS devices scanning for them explicitly. [startAdv] [overflowKey]
+- **Space:** foreground: 28 bytes in the advertising PDU for name + UUIDs; if exhausted, 10 more bytes in the scan response for the local name only. Apple: "these sizes don't include the 2 bytes of header information required for each new data type" — i.e. they count AD **payload** bytes, not the AD length/type headers; UUIDs that don't fit go to an Apple-specific **overflow area**, discoverable only by iOS devices scanning for them explicitly. [startAdv] [overflowKey]
 - **Background** (with `bluetooth-peripheral`): local name is not advertised, all service UUIDs go to the overflow area, and the advertising rate may drop. [startAdv] [guide-background]
 - Advertising is "best effort" and shared with other apps. [startAdv]
 - **Scan response:** not controllable; only used implicitly for the local name overflow. [startAdv]
 - **Extended advertising, periodic advertising, multiple advertising sets:** absent. One advertisement per `CBPeripheralManager`. **UNCONFIRMED** what happens with two `CBPeripheralManager` instances advertising at once.
-- → `advertise()` with anything beyond name + service UUIDs throws `BleNotSupported` on iOS (no silent drop). `capabilities.advertising` exposes: `manufacturerData=false`, `serviceData=false`, `scanResponse=false`, `extended=false`, `periodic=false`, `maxSets=1`, `maxLegacyDataBytes=28`.
+- → `advertise()` with anything beyond name + service UUIDs throws `BleNotSupported` on iOS (no silent drop). `capabilities.advertising` exposes: `manufacturerData=false`, `serviceData=false`, `scanResponse=false`, `extended=false`, `periodic=false`, `maxSets=1`, `maxLegacyPayloadBytes=28` and `maxScanResponseNameBytes=10`, both defined as AD payload bytes **excluding** the 2-byte length/type header of each AD structure. [startAdv]
 
 ### 4.3 L2CAP publishing
 | Feature | Native | Min iOS | Source |
@@ -311,7 +311,8 @@ Limits:
 6. Optional custom filtering (`filterDiscoveryResults`, `.accessoryDiscovered`, `updatePicker`, `finishPickerDiscovery`).
 
 **Relation to `CBCentralManager`** (WWDC24 session, official Apple video) [WWDC24-10203]
-- With AccessorySetupKit declared, the app is **not asked for Bluetooth permission**; connecting to an ASK-discovered device doesn't show the usual system alerts. [ASK-discovering]
+- With AccessorySetupKit declared, the app is **not asked for Bluetooth permission**: "Since we declared AccessorySetupKit support in our Info.plist, unlike previous versions of iOS, people will not be asked for permission to use Bluetooth." [WWDC24-10203] The sample's summary says the same: "without requesting permission to use Bluetooth." [ASK-sample]
+- Connecting to an ASK-discovered device: "Because the app discovered the device with AccessorySetupKit, connecting to the device won't invoke the TCC or other alerts that the system normally shows when using these system frameworks." (verbatim, "Connect and configure the selected device" section) [ASK-discovering]
 - "The CBCentralManager state will only become poweredOn when your app has paired accessories."
 - "Only accessories paired with your app will be returned in the scan results."
 - Don't create a `CBCentralManager` before migration is complete, or the picker fails. [ASK-discovering]
@@ -445,6 +446,21 @@ Each needs a device check in Phase 4/5 (add to the conformance or manual list):
 18. Static (non-nil value) server characteristics must be read-only; whether write-without-response requests reach `didReceiveWrite` and need `respond`.
 19. Behaviour with two `CBPeripheralManager` instances advertising at once.
 20. AccessorySetupKit: whether ASK and normal Bluetooth permission can be mixed in one app; the `state`/`authorization` an ASK-only app sees before the first pairing.
+21. Reference-page availability mismatches: `peripheralIsReady(toSendWriteWithoutResponse:)` (page: iOS 5.0; companion `canSendWriteWithoutResponse`: iOS 11) and `CBConnectionEventMatchingOption`/`CBConnectionEvent` (page: iOS 5.0; all APIs using them and the option values: iOS 13). We assume the later version.
+22. Still to spot-check before G1 (not a device check, a second reading): every `[ADG §57.x]` citation against the PDF section text, and the `leGattExceededBackgroundNotificationLimit` / `leGattNearBackgroundNotificationLimit` / `connectionLimitReached` error codes (names taken from the `CBError.Code` topic list; their pages have no description or availability).
+
+---
+
+## 10a. Matrix changes for G1
+
+Proposed changes to the iOS column of PLAN.md §2 "Platform matrix", for the maintainer to approve at G1. PLAN.md itself is not edited here.
+
+| Row | Now | Proposed | Why |
+|---|---|---|---|
+| Scan with filters | ✅ | ⚠️ | No address filter (iOS has no address). Only service UUID is native; name, manufacturer-data and service-data filters run in Dart. See 3.1, Q3. |
+| Bonded / system devices | ✅ | ⚠️ | No bonded-device list. Only system-connected (`retrieveConnectedPeripherals`, needs service UUIDs) and known-by-id (`retrievePeripherals`). See 3.6. |
+| Connection priority, PHY | ❌ | ❌ (central) + note | Still ❌ for the central role. Note: the peripheral role has `setDesiredConnectionLatency(_:for:)` (low/medium/high, not guaranteed). See 4.1, Q13. |
+| **New row:** Peripheral: connection events (central connected/disconnected) | — | ❌ | `CBPeripheralManagerDelegate` has no connect/disconnect callback; only subscribe/unsubscribe and requests. The central-side `registerForConnectionEvents` (iOS 13) is a different feature. See 3.9, Q11. |
 
 ---
 
