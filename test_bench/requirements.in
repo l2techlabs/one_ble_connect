@@ -1,0 +1,2 @@
+# Direct dependencies of the test bench. Locked in requirements.txt (tool/bench-setup --relock).
+bumble==0.0.236

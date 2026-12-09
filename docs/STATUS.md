@@ -12,7 +12,7 @@
 | T-001 | Repo bootstrap | in progress | Names free on pub.dev (2026-12-10). Repo created. First push pending. |
 | T-002 | Workspace skeleton + tool/verify | done | `tool/verify --skip-ios` green 2026-12-10; iOS build not run locally (no iOS platform in Xcode). |
 | T-003 | CI | todo | |
-| T-004 | Test-bench Python env | todo | |
+| T-004 | Test-bench Python env | done | `tool/bench-setup` → bumble 0.0.236 on Python 3.13.18 (2026-12-10). |
 | T-005 | Spike a: native round trip | todo | |
 | T-006 | Spike b: Bumble ↔ emulator | todo | |
 | T-007 | Spike c: Bumble dongle ↔ phone | blocked | No USB Bluetooth dongle connected. |
