@@ -1,0 +1,42 @@
+# Dart / Flutter
+.dart_tool/
+.packages
+build/
+.flutter-plugins
+.flutter-plugins-dependencies
+pubspec_overrides.yaml
+coverage/
+*.iml
+.idea/
+.vscode/
+.DS_Store
+
+# Android
+.gradle/
+local.properties
+*.jks
+*.keystore
+captures/
+.cxx/
+.kotlin/
+
+# iOS / Swift
+Pods/
+*.xcworkspace/xcuserdata/
+xcuserdata/
+DerivedData/
+.build/
+.swiftpm/
+Flutter/ephemeral/
+Flutter/Generated.xcconfig
+Flutter/flutter_export_environment.sh
+GeneratedPluginRegistrant.*
+
+# Python test bench
+.venv/
+__pycache__/
+*.pyc
+
+# Local secrets and agent settings
+.env
+.claude/settings.local.json
