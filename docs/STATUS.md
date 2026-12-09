@@ -51,5 +51,8 @@ Then set branch protection on `main` (require `verify (ubuntu-latest)`, `verify 
 ## Feature × platform board
 Filled in Phase 1 (conformance scenarios per feature). Legend: ⬜ not started · 🟨 in progress · ✅ green on real device · ➖ not supported by platform (documented).
 
+## Real-phone runs owed before the next gate (automated, need hardware)
+_None yet._
+
 ## Manual checks for the maintainer (batched per pre-release gate)
 _None yet._

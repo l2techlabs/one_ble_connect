@@ -211,7 +211,7 @@ one_ble_connect/                          repo root (Dart pub workspace)
 3. AI implements until `tool/verify` passes.
 4. AI updates docs, example app, CHANGELOG and `STATUS.md`.
 5. A **fresh** AI session reviews the pull request against the spec and the rules.
-6. Merge when CI is green, the fresh review is clean and, for native changes, the automated tests have passed on a real phone. Manual device checks are collected in `docs/STATUS.md` and you run them in one batch at each pre-release gate (G2/G3).
+6. Merge when CI is green, the fresh review is clean and, for native changes, the automated tests have passed on the emulator/simulator. Real-phone runs and manual device checks are collected in `docs/STATUS.md` and run in one batch before each pre-release gate (G2/G3).
 
 ### Rules for the AI (written into `CLAUDE.md`)
 
