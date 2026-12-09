@@ -4,7 +4,7 @@ One page each: context, decision, consequences. Numbered in order; never renumbe
 
 | ADR | Title | Status |
 |---|---|---|
-| 0001 | Native bridge: Pigeon host API + event channels | accepted (Android); iOS pending — lands with T-005 |
+| 0001 | Native bridge: Pigeon host API + event channels | not on this branch yet — lands with T-005 (spike a) |
 | 0002 | License, federated layout, shared version | accepted |
 | 0003 | Toolchain and minimum OS versions | accepted |
 | 0004 | Dependency policy | accepted |
