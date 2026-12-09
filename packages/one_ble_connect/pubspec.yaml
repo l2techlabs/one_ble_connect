@@ -21,7 +21,6 @@ flutter:
 dependencies:
   flutter:
     sdk: flutter
-  meta: ^1.16.0
   one_ble_connect_android: 1.0.0-alpha.0
   one_ble_connect_darwin: 1.0.0-alpha.0
   one_ble_connect_platform_interface: 1.0.0-alpha.0

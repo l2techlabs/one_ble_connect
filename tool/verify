@@ -24,20 +24,29 @@ NOT_RUN=()
 step() { printf '\n==> %s\n' "$*"; }
 
 step "pub get"
-flutter pub get >/dev/null
+flutter pub get --enforce-lockfile >/dev/null
 
 step "format"
 dart format --output=none --set-exit-if-changed packages tool
 
 step "codegen up to date"
-GEN_FILES=$(find packages -path '*/build' -prune -o \( -name 'messages.g.dart' -o -name 'Messages.g.kt' -o -name 'Messages.g.swift' \) -print | sort)
+list_generated() {
+  find packages -path '*/build' -prune -o \( -name 'messages.g.dart' -o -name 'Messages.g.kt' -o -name 'Messages.g.swift' \) -print | sort
+}
+BEFORE="$(list_generated)"
 SNAP="$(mktemp -d)"
 trap 'rm -rf "$SNAP"' EXIT
-for f in $GEN_FILES; do mkdir -p "$SNAP/$(dirname "$f")"; cp "$f" "$SNAP/$f"; done
+for f in $BEFORE; do mkdir -p "$SNAP/$(dirname "$f")"; cp "$f" "$SNAP/$f"; done
 tool/codegen >/dev/null
+AFTER="$(list_generated)"
 STALE=0
-for f in $GEN_FILES; do
-  if ! cmp -s "$f" "$SNAP/$f"; then echo "stale generated file: $f" >&2; STALE=1; fi
+if [ "$BEFORE" != "$AFTER" ]; then
+  echo "generated file set changed (missing, new or moved files):" >&2
+  diff <(echo "$BEFORE") <(echo "$AFTER") >&2 || true
+  STALE=1
+fi
+for f in $BEFORE; do
+  if [ -f "$f" ] && ! cmp -s "$f" "$SNAP/$f"; then echo "stale generated file: $f" >&2; STALE=1; fi
 done
 if [ "$STALE" -ne 0 ]; then
   echo "Generated code was out of date and has been regenerated. Commit the result." >&2
@@ -48,11 +57,20 @@ step "analyze"
 flutter analyze --fatal-infos
 
 step "dart tests"
-for dir in packages/*/ packages/one_ble_connect/example/; do
-  if [ -d "$dir/test" ]; then
-    echo "-- $dir"
-    (cd "$dir" && flutter test --no-pub --reporter=compact)
-  fi
+# Every workspace member must have tests; listed explicitly so none is skipped silently.
+TEST_DIRS=(
+  packages/one_ble_connect
+  packages/one_ble_connect/example
+  packages/one_ble_connect_platform_interface
+  packages/one_ble_connect_android
+  packages/one_ble_connect_darwin
+  packages/one_ble_connect_testing
+  packages/conformance
+)
+for dir in "${TEST_DIRS[@]}"; do
+  if [ ! -d "$dir/test" ]; then echo "missing tests: $dir/test" >&2; exit 1; fi
+  echo "-- $dir"
+  (cd "$dir" && flutter test --no-pub --reporter=compact)
 done
 
 step "example: Android debug build"
@@ -65,8 +83,8 @@ if [ "$(uname)" = "Darwin" ]; then
   if [ "$SKIP_IOS" -eq 1 ]; then
     NOT_RUN+=("example iOS build (--skip-ios)")
   else
-    step "example: iOS simulator debug build (SwiftPM)"
-    (cd packages/one_ble_connect/example && flutter build ios --simulator --debug --no-pub)
+    step "example: iOS device debug build, no codesign (SwiftPM)"
+    (cd packages/one_ble_connect/example && flutter build ios --debug --no-codesign --no-pub)
   fi
 else
   NOT_RUN+=("example iOS build (needs macOS)")

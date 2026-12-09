@@ -3,14 +3,14 @@
 > Read first, update last. Updated after **every merged task**.
 
 **Stage:** 1 (Android + iOS) · **Phase:** 0 — Setup and spikes · **Last updated:** 2026-12-10
-**Next action:** T-002 workspace skeleton + `tool/verify`.
+**Next action:** T-003 CI (GitHub Actions running `tool/verify`).
 
 ## Phase 0 tasks
 
 | Task | Title | Status | Evidence |
 |---|---|---|---|
 | T-001 | Repo bootstrap | in progress | Names free on pub.dev (2026-12-10). Repo created. First push pending. |
-| T-002 | Workspace skeleton + tool/verify | todo | |
+| T-002 | Workspace skeleton + tool/verify | done | `tool/verify --skip-ios` green 2026-12-10; iOS build not run locally (no iOS platform in Xcode). |
 | T-003 | CI | todo | |
 | T-004 | Test-bench Python env | todo | |
 | T-005 | Spike a: native round trip | todo | |

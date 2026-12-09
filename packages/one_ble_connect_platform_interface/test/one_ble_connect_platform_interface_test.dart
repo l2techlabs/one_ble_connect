@@ -18,8 +18,11 @@ final class _Impostor implements OneBleConnectPlatform {
 }
 
 void main() {
-  test('default instance throws UnsupportedError', () {
-    expect(OneBleConnectPlatform.instance.hostPlatformVersion, throwsUnsupportedError);
+  final original = OneBleConnectPlatform.instance;
+  tearDown(() => OneBleConnectPlatform.instance = original);
+
+  test('default instance fails with UnsupportedError', () {
+    expect(original.hostPlatformVersion(), throwsUnsupportedError);
   });
 
   test('a subclass can be registered and is returned', () async {

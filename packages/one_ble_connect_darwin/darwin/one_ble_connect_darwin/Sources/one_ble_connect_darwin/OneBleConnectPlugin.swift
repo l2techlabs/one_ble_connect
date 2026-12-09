@@ -22,17 +22,9 @@ public final class OneBleConnectPlugin: NSObject, FlutterPlugin {
   }
 }
 
-/// Host API implementation; the version source is injectable for unit tests.
+/// Host API implementation.
 final class HostApiImpl: OneBleConnectHostApi {
-  private let versionSource: () -> String
-
-  init(versionSource: @escaping () -> String = HostApiImpl.currentVersion) {
-    self.versionSource = versionSource
-  }
-
-  func hostPlatformVersion() throws -> String { versionSource() }
-
-  static func currentVersion() -> String {
+  func hostPlatformVersion() throws -> String {
     let v = ProcessInfo.processInfo.operatingSystemVersion
     #if os(iOS)
       let name = "iOS"

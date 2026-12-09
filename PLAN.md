@@ -1,7 +1,7 @@
 # one_ble_connect — Master Plan
 
 > **Status:** Phase 0 in progress — names confirmed free, repo created (see docs/STATUS.md)
-> **Next action:** T-002 workspace skeleton + `tool/verify`
+> **Next action:** T-003 CI on GitHub Actions
 > **Last updated:** 2026-12-10 — §4 step 6: merge without per-PR human sign-off; manual device checks batched at gates
 
 A free, complete Bluetooth Low Energy (BLE) plugin for Flutter, with central and peripheral roles.

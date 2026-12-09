@@ -29,6 +29,6 @@ abstract class OneBleConnectPlatform extends PlatformInterface {
 
 final class _UnsupportedPlatform extends OneBleConnectPlatform {
   @override
-  Future<String> hostPlatformVersion() =>
+  Future<String> hostPlatformVersion() async =>
       throw UnsupportedError('one_ble_connect has no implementation for this platform.');
 }

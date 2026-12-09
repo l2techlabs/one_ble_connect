@@ -9,17 +9,12 @@ import io.flutter.embedding.engine.plugins.FlutterPlugin
 
 /** Android entry point of one_ble_connect. Phase 0 placeholder. */
 class OneBleConnectPlugin : FlutterPlugin {
-  private var host: HostApiImpl? = null
-
   override fun onAttachedToEngine(binding: FlutterPlugin.FlutterPluginBinding) {
-    val impl = HostApiImpl { "Android ${Build.VERSION.RELEASE}" }
-    OneBleConnectHostApi.setUp(binding.binaryMessenger, impl)
-    host = impl
+    OneBleConnectHostApi.setUp(binding.binaryMessenger, HostApiImpl { "Android ${Build.VERSION.RELEASE}" })
   }
 
   override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
     OneBleConnectHostApi.setUp(binding.binaryMessenger, null)
-    host = null
   }
 }
 
