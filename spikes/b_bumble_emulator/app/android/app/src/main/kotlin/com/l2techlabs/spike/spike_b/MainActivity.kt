@@ -10,6 +10,7 @@ import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 
 // Throwaway spike b: scan by name, connect, discover, read one characteristic. Written from the
 // Android developer docs (BluetoothLeScanner, BluetoothGatt). Permissions are pre-granted with adb.
@@ -35,11 +36,12 @@ class MainActivity : FlutterActivity() {
     val scanner = adapter.bluetoothLeScanner ?: return result.error("off", "Bluetooth off", null)
     var done = false
     val t0 = System.currentTimeMillis()
-    val timings = mutableMapOf<String, Long>()
+    val timings = ConcurrentHashMap<String, Long>()
+    var connecting = false
     fun finish(ok: Any?, err: String?) { main.post {
       if (done) return@post
       done = true
-      if (err == null) result.success(mapOf("value" to ok, "timings" to timings)) else result.error("fail", err, timings)
+      if (err == null) result.success(mapOf("value" to ok, "timings" to HashMap(timings))) else result.error("fail", err, HashMap(timings))
     } }
     main.postDelayed({ finish(null, "timeout") }, 20_000)
 
@@ -54,6 +56,7 @@ class MainActivity : FlutterActivity() {
       }
       override fun onServicesDiscovered(gatt: BluetoothGatt, status: Int) {
         timings["discovered"] = System.currentTimeMillis() - t0
+        if (status != BluetoothGatt.GATT_SUCCESS) return finish(null, "discovery status=$status")
         val c = gatt.getService(service)?.getCharacteristic(char) ?: return finish(null, "no characteristic")
         gatt.readCharacteristic(c)
       }
@@ -71,6 +74,8 @@ class MainActivity : FlutterActivity() {
     val scanCallback = object : ScanCallback() {
       override fun onScanResult(callbackType: Int, r: ScanResult) {
         scanner.stopScan(this)
+        if (connecting) return // stopScan does not drop already-queued results
+        connecting = true
         timings["found"] = System.currentTimeMillis() - t0
         r.device.connectGatt(this@MainActivity, false, gattCallback, BluetoothDevice.TRANSPORT_LE)
       }
