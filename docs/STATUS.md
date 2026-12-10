@@ -23,7 +23,7 @@
 | #17 | T-203 clock + logging | merged |
 | #18 | T-215a central fake | merged |
 | #19 | T-216a conformance runner | merged |
-| — | T-204a BleAdapter (branch t-204a-adapter) | in review |
+| #20 | T-204a BleAdapter | in review (review fixes applied) |
 
 ## Phase 0 tasks
 
@@ -58,7 +58,7 @@
 | T-203 | Clock, timers, logging | done (#17) |
 | T-215a | Testing: central fake (FakeBle, VirtualPeripheral, profiles) | done (#18) |
 | T-216a | Conformance runner + `logs.level` [F] | done (#19) |
-| T-204a | Core · BleAdapter: states, capabilities, settings | in review (branch t-204a-adapter; `adapter.state.unknownWait` / `unknownUnauthorized` need a public radio operation — see the task Log) |
+| T-204a | Core · BleAdapter: states, capabilities, settings | in review (#20; `adapter.state.unknownWait` / `unknownUnauthorized` moved to T-205a) |
 
 ## Blocked / needed from the maintainer
 

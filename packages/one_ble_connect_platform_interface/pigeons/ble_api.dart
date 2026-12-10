@@ -429,6 +429,10 @@ abstract class BleHostApi {
   bool requestEnable();
   @async
   void openSettings(PlatformSettingsPage page);
+
+  /// Minimum level of the records native sends on nativeLogs: 0 trace, 1 debug, 2 info,
+  /// 3 warning, 4 error, 5 off (BleLogLevel.index). The core sends it after initialize and on
+  /// every change of BleAdapter.logLevel.
   @async
   void setNativeLogLevel(int level);
 
