@@ -1,4 +1,4 @@
-// Generated from the Pigeon host API by the T-201a script; keep in sync with pigeons/ble_api.dart.
+// Hand-maintained mirror of the Pigeon host API; test/bridge_sync_test.dart fails on drift.
 import 'dart:typed_data';
 
 import 'ble_platform.dart';
@@ -11,6 +11,9 @@ class PigeonBlePlatform extends BlePlatform {
   PigeonBlePlatform({pigeon.BleHostApi? api}) : _api = api ?? pigeon.BleHostApi();
 
   final pigeon.BleHostApi _api;
+
+  @override
+  Future<void> initialize() => _api.initialize();
 
   @override
   Future<PlatformAdapterState> getAdapterState() => _api.getAdapterState();
@@ -40,8 +43,11 @@ class PigeonBlePlatform extends BlePlatform {
   Future<void> setNativeLogLevel(int level) => _api.setNativeLogLevel(level);
 
   @override
-  Future<void> startScan(List<PlatformScanFilter> filters, PlatformScanSettings settings) =>
-      _api.startScan(filters, settings);
+  Future<void> startScan(
+    int scanId,
+    List<PlatformScanFilter> filters,
+    PlatformScanSettings settings,
+  ) => _api.startScan(scanId, filters, settings);
 
   @override
   Future<void> stopScan() => _api.stopScan();
@@ -144,22 +150,24 @@ class PigeonBlePlatform extends BlePlatform {
   @override
   Future<void> removeBond(String deviceId) => _api.removeBond(deviceId);
 
+  // Each event channel is opened once and shared: a second receiveBroadcastStream on the same
+  // channel would replace the first one's handler and cancelling either would stop both.
   @override
-  Stream<PlatformAdapterState> get adapterStates => pigeon.adapterStates();
+  late final Stream<PlatformAdapterState> adapterStates = pigeon.adapterStates();
 
   @override
-  Stream<PlatformScanEvent> get scanEvents => pigeon.scanEvents();
+  late final Stream<PlatformScanEvent> scanEvents = pigeon.scanEvents();
 
   @override
-  Stream<PlatformConnectionEvent> get connectionEvents => pigeon.connectionEvents();
+  late final Stream<PlatformConnectionEvent> connectionEvents = pigeon.connectionEvents();
 
   @override
-  Stream<PlatformGattEvent> get gattEvents => pigeon.gattEvents();
+  late final Stream<PlatformGattEvent> gattEvents = pigeon.gattEvents();
 
   @override
-  Stream<PlatformSystemConnectionEvent> get systemConnectionEvents =>
-      pigeon.systemConnectionEvents();
+  late final Stream<PlatformSystemConnectionEvent> systemConnectionEvents = pigeon
+      .systemConnectionEvents();
 
   @override
-  Stream<PlatformLogRecord> get nativeLogs => pigeon.nativeLogs();
+  late final Stream<PlatformLogRecord> nativeLogs = pigeon.nativeLogs();
 }

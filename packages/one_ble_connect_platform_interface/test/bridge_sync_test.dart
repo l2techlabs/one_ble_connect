@@ -31,7 +31,7 @@ void main() {
         expect(source, matches(RegExp('\\b$m\\(')), reason: 'missing method $m');
       }
       for (final s in streams) {
-        expect(source, matches(RegExp('get $s\\b')), reason: 'missing stream $s');
+        expect(source, matches(RegExp('(get|Stream<\\w+>) $s\\b')), reason: 'missing stream $s');
       }
     });
   }

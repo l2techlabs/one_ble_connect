@@ -16,9 +16,15 @@ message types and let them drift.
   the generated API. The Android and Darwin Dart classes extend it.
 - The main interface library hides the generated `BleHostApi` and raw stream functions.
 - Native errors: `PlatformException(code: PlatformErrorCode.name, details: PlatformErrorDetails)` with
-  the raw platform status and constant name; the core maps them to `BleException` (B-ER-1).
-- GATT attributes cross the bridge as native integer handles per connection and discovery; logical
+  the raw platform status, its domain (codes overlap across domains) and constant name, plus missing
+  permissions; the core maps them to `BleException` (B-ER-1).
+- GATT attributes cross the bridge as **plugin-assigned** integer handles: one monotonic counter per
+  connection, never reused while it lives (Android descriptors have no public instance id). Logical
   handles (api.md §4.1) are resolved in the core.
+- Every host method is `@async` so native answers from its own serial queue; `initialize()` is the
+  first call of each Dart isolate and resets native state (B-LC-3). Scans carry a `scanId`.
+- `PigeonBlePlatform` opens each event channel once and shares it (two `receiveBroadcastStream`s on one
+  channel would cancel each other).
 
 ## Consequences
 A schema change touches three packages in one PR, which is the point. Native code is unaffected until

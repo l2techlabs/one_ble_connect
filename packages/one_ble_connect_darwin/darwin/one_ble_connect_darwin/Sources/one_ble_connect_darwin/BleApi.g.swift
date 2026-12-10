@@ -315,6 +315,13 @@ enum PlatformGattEventKind: Int, CaseIterable {
 /// Generated class from Pigeon that represents data sent in messages.
 struct PlatformErrorDetails: Hashable, CustomStringConvertible {
   var code: PlatformErrorCode
+  /// Namespace of [nativeCode]: Android "gatt" (BluetoothGatt status), "scan" (SCAN_FAILED_*),
+  /// "advertise" (ADVERTISE_FAILED_*), "status" (BluetoothStatusCodes), "bond", "exception";
+  /// iOS "CBErrorDomain", "CBATTErrorDomain", "NSError". Codes overlap across domains.
+  var nativeDomain: String? = nil
+  /// For permissionDenied: the missing permissions by native name, or "LOCATION_SERVICES"
+  /// (behavior.md B-AD-6).
+  var permissions: [String]? = nil
   /// Raw platform status (Android status / error int, CoreBluetooth CBError / CBATTError code).
   var nativeCode: Int64? = nil
   /// Platform constant name, e.g. "GATT_INSUFFICIENT_AUTHENTICATION", "CBATTErrorDomain 5".
@@ -324,11 +331,15 @@ struct PlatformErrorDetails: Hashable, CustomStringConvertible {
   // swift-format-ignore: AlwaysUseLowerCamelCase
   static func fromList(_ pigeonVar_list: [Any?]) -> PlatformErrorDetails? {
     let code = pigeonVar_list[0] as! PlatformErrorCode
-    let nativeCode: Int64? = nilOrValue(pigeonVar_list[1])
-    let nativeName: String? = nilOrValue(pigeonVar_list[2])
+    let nativeDomain: String? = nilOrValue(pigeonVar_list[1])
+    let permissions: [String]? = nilOrValue(pigeonVar_list[2])
+    let nativeCode: Int64? = nilOrValue(pigeonVar_list[3])
+    let nativeName: String? = nilOrValue(pigeonVar_list[4])
 
     return PlatformErrorDetails(
       code: code,
+      nativeDomain: nativeDomain,
+      permissions: permissions,
       nativeCode: nativeCode,
       nativeName: nativeName
     )
@@ -336,6 +347,8 @@ struct PlatformErrorDetails: Hashable, CustomStringConvertible {
   func toList() -> [Any?] {
     return [
       code,
+      nativeDomain,
+      permissions,
       nativeCode,
       nativeName,
     ]
@@ -344,18 +357,20 @@ struct PlatformErrorDetails: Hashable, CustomStringConvertible {
     if Swift.type(of: lhs) != Swift.type(of: rhs) {
       return false
     }
-    return BleApiPigeonInternal.deepEquals(lhs.code, rhs.code) && BleApiPigeonInternal.deepEquals(lhs.nativeCode, rhs.nativeCode) && BleApiPigeonInternal.deepEquals(lhs.nativeName, rhs.nativeName)
+    return BleApiPigeonInternal.deepEquals(lhs.code, rhs.code) && BleApiPigeonInternal.deepEquals(lhs.nativeDomain, rhs.nativeDomain) && BleApiPigeonInternal.deepEquals(lhs.permissions, rhs.permissions) && BleApiPigeonInternal.deepEquals(lhs.nativeCode, rhs.nativeCode) && BleApiPigeonInternal.deepEquals(lhs.nativeName, rhs.nativeName)
   }
 
   func hash(into hasher: inout Hasher) {
     hasher.combine("PlatformErrorDetails")
     BleApiPigeonInternal.deepHash(value: code, hasher: &hasher)
+    BleApiPigeonInternal.deepHash(value: nativeDomain, hasher: &hasher)
+    BleApiPigeonInternal.deepHash(value: permissions, hasher: &hasher)
     BleApiPigeonInternal.deepHash(value: nativeCode, hasher: &hasher)
     BleApiPigeonInternal.deepHash(value: nativeName, hasher: &hasher)
   }
 
   public var description: String {
-    return "PlatformErrorDetails(code: \(String(describing: code)), nativeCode: \(String(describing: nativeCode)), nativeName: \(String(describing: nativeName)))"
+    return "PlatformErrorDetails(code: \(String(describing: code)), nativeDomain: \(String(describing: nativeDomain)), permissions: \(String(describing: permissions)), nativeCode: \(String(describing: nativeCode)), nativeName: \(String(describing: nativeName)))"
   }
 }
 
@@ -407,47 +422,177 @@ struct PlatformPermissionStatus: Hashable, CustomStringConvertible {
   }
 }
 
-/// Capabilities as name → value. Values are bool or int (null = platform does not report it).
-/// Names are the BleCapabilities field names in docs/spec/api.md §2.1.
+/// What this device and OS can do (api.md §2.1). Null = the platform does not report it.
+/// Peripheral-role fields are added in T-201b, L2CAP/background/accessory fields in T-201c.
 ///
 /// Generated class from Pigeon that represents data sent in messages.
 struct PlatformCapabilities: Hashable, CustomStringConvertible {
-  var values: [String: Any?]
   /// "android 34" / "ios 18.2" — for logs and conformance capability profiles.
   var osVersion: String
+  var central: Bool
+  var peripheral: Bool
+  var requestEnable: Bool
+  var scan: Bool
+  var scanModeHonoured: Bool
+  var scanFilterAddress: Bool
+  var extendedAdvertisingScan: Bool
+  var codedPhyScan: Bool
+  var legacyOnlyScan: Bool
+  var rawAdvertisementBytes: Bool
+  var foregroundScanPausesInBackground: Bool
+  var maxConnections: Int64? = nil
+  var systemAutoReconnect: Bool
+  var connectionPriority: Bool
+  var phy2M: Bool
+  var phyCoded: Bool
+  var mtuRequest: Bool
+  var connectionRssi: Bool
+  var reliableWrite: Bool
+  var servicesChangedEvent: Bool
+  var subscribeModeChoice: Bool
+  var bond: Bool
+  var removeBond: Bool
+  var bondedDeviceList: Bool
+  var bondStateKnown: Bool
+  var systemConnectedDevices: Bool
+  var systemConnectionEvents: Bool
 
 
   // swift-format-ignore: AlwaysUseLowerCamelCase
   static func fromList(_ pigeonVar_list: [Any?]) -> PlatformCapabilities? {
-    let values = pigeonVar_list[0] as! [String: Any?]
-    let osVersion = pigeonVar_list[1] as! String
+    let osVersion = pigeonVar_list[0] as! String
+    let central = pigeonVar_list[1] as! Bool
+    let peripheral = pigeonVar_list[2] as! Bool
+    let requestEnable = pigeonVar_list[3] as! Bool
+    let scan = pigeonVar_list[4] as! Bool
+    let scanModeHonoured = pigeonVar_list[5] as! Bool
+    let scanFilterAddress = pigeonVar_list[6] as! Bool
+    let extendedAdvertisingScan = pigeonVar_list[7] as! Bool
+    let codedPhyScan = pigeonVar_list[8] as! Bool
+    let legacyOnlyScan = pigeonVar_list[9] as! Bool
+    let rawAdvertisementBytes = pigeonVar_list[10] as! Bool
+    let foregroundScanPausesInBackground = pigeonVar_list[11] as! Bool
+    let maxConnections: Int64? = nilOrValue(pigeonVar_list[12])
+    let systemAutoReconnect = pigeonVar_list[13] as! Bool
+    let connectionPriority = pigeonVar_list[14] as! Bool
+    let phy2M = pigeonVar_list[15] as! Bool
+    let phyCoded = pigeonVar_list[16] as! Bool
+    let mtuRequest = pigeonVar_list[17] as! Bool
+    let connectionRssi = pigeonVar_list[18] as! Bool
+    let reliableWrite = pigeonVar_list[19] as! Bool
+    let servicesChangedEvent = pigeonVar_list[20] as! Bool
+    let subscribeModeChoice = pigeonVar_list[21] as! Bool
+    let bond = pigeonVar_list[22] as! Bool
+    let removeBond = pigeonVar_list[23] as! Bool
+    let bondedDeviceList = pigeonVar_list[24] as! Bool
+    let bondStateKnown = pigeonVar_list[25] as! Bool
+    let systemConnectedDevices = pigeonVar_list[26] as! Bool
+    let systemConnectionEvents = pigeonVar_list[27] as! Bool
 
     return PlatformCapabilities(
-      values: values,
-      osVersion: osVersion
+      osVersion: osVersion,
+      central: central,
+      peripheral: peripheral,
+      requestEnable: requestEnable,
+      scan: scan,
+      scanModeHonoured: scanModeHonoured,
+      scanFilterAddress: scanFilterAddress,
+      extendedAdvertisingScan: extendedAdvertisingScan,
+      codedPhyScan: codedPhyScan,
+      legacyOnlyScan: legacyOnlyScan,
+      rawAdvertisementBytes: rawAdvertisementBytes,
+      foregroundScanPausesInBackground: foregroundScanPausesInBackground,
+      maxConnections: maxConnections,
+      systemAutoReconnect: systemAutoReconnect,
+      connectionPriority: connectionPriority,
+      phy2M: phy2M,
+      phyCoded: phyCoded,
+      mtuRequest: mtuRequest,
+      connectionRssi: connectionRssi,
+      reliableWrite: reliableWrite,
+      servicesChangedEvent: servicesChangedEvent,
+      subscribeModeChoice: subscribeModeChoice,
+      bond: bond,
+      removeBond: removeBond,
+      bondedDeviceList: bondedDeviceList,
+      bondStateKnown: bondStateKnown,
+      systemConnectedDevices: systemConnectedDevices,
+      systemConnectionEvents: systemConnectionEvents
     )
   }
   func toList() -> [Any?] {
     return [
-      values,
       osVersion,
+      central,
+      peripheral,
+      requestEnable,
+      scan,
+      scanModeHonoured,
+      scanFilterAddress,
+      extendedAdvertisingScan,
+      codedPhyScan,
+      legacyOnlyScan,
+      rawAdvertisementBytes,
+      foregroundScanPausesInBackground,
+      maxConnections,
+      systemAutoReconnect,
+      connectionPriority,
+      phy2M,
+      phyCoded,
+      mtuRequest,
+      connectionRssi,
+      reliableWrite,
+      servicesChangedEvent,
+      subscribeModeChoice,
+      bond,
+      removeBond,
+      bondedDeviceList,
+      bondStateKnown,
+      systemConnectedDevices,
+      systemConnectionEvents,
     ]
   }
   static func == (lhs: PlatformCapabilities, rhs: PlatformCapabilities) -> Bool {
     if Swift.type(of: lhs) != Swift.type(of: rhs) {
       return false
     }
-    return BleApiPigeonInternal.deepEquals(lhs.values, rhs.values) && BleApiPigeonInternal.deepEquals(lhs.osVersion, rhs.osVersion)
+    return BleApiPigeonInternal.deepEquals(lhs.osVersion, rhs.osVersion) && BleApiPigeonInternal.deepEquals(lhs.central, rhs.central) && BleApiPigeonInternal.deepEquals(lhs.peripheral, rhs.peripheral) && BleApiPigeonInternal.deepEquals(lhs.requestEnable, rhs.requestEnable) && BleApiPigeonInternal.deepEquals(lhs.scan, rhs.scan) && BleApiPigeonInternal.deepEquals(lhs.scanModeHonoured, rhs.scanModeHonoured) && BleApiPigeonInternal.deepEquals(lhs.scanFilterAddress, rhs.scanFilterAddress) && BleApiPigeonInternal.deepEquals(lhs.extendedAdvertisingScan, rhs.extendedAdvertisingScan) && BleApiPigeonInternal.deepEquals(lhs.codedPhyScan, rhs.codedPhyScan) && BleApiPigeonInternal.deepEquals(lhs.legacyOnlyScan, rhs.legacyOnlyScan) && BleApiPigeonInternal.deepEquals(lhs.rawAdvertisementBytes, rhs.rawAdvertisementBytes) && BleApiPigeonInternal.deepEquals(lhs.foregroundScanPausesInBackground, rhs.foregroundScanPausesInBackground) && BleApiPigeonInternal.deepEquals(lhs.maxConnections, rhs.maxConnections) && BleApiPigeonInternal.deepEquals(lhs.systemAutoReconnect, rhs.systemAutoReconnect) && BleApiPigeonInternal.deepEquals(lhs.connectionPriority, rhs.connectionPriority) && BleApiPigeonInternal.deepEquals(lhs.phy2M, rhs.phy2M) && BleApiPigeonInternal.deepEquals(lhs.phyCoded, rhs.phyCoded) && BleApiPigeonInternal.deepEquals(lhs.mtuRequest, rhs.mtuRequest) && BleApiPigeonInternal.deepEquals(lhs.connectionRssi, rhs.connectionRssi) && BleApiPigeonInternal.deepEquals(lhs.reliableWrite, rhs.reliableWrite) && BleApiPigeonInternal.deepEquals(lhs.servicesChangedEvent, rhs.servicesChangedEvent) && BleApiPigeonInternal.deepEquals(lhs.subscribeModeChoice, rhs.subscribeModeChoice) && BleApiPigeonInternal.deepEquals(lhs.bond, rhs.bond) && BleApiPigeonInternal.deepEquals(lhs.removeBond, rhs.removeBond) && BleApiPigeonInternal.deepEquals(lhs.bondedDeviceList, rhs.bondedDeviceList) && BleApiPigeonInternal.deepEquals(lhs.bondStateKnown, rhs.bondStateKnown) && BleApiPigeonInternal.deepEquals(lhs.systemConnectedDevices, rhs.systemConnectedDevices) && BleApiPigeonInternal.deepEquals(lhs.systemConnectionEvents, rhs.systemConnectionEvents)
   }
 
   func hash(into hasher: inout Hasher) {
     hasher.combine("PlatformCapabilities")
-    BleApiPigeonInternal.deepHash(value: values, hasher: &hasher)
     BleApiPigeonInternal.deepHash(value: osVersion, hasher: &hasher)
+    BleApiPigeonInternal.deepHash(value: central, hasher: &hasher)
+    BleApiPigeonInternal.deepHash(value: peripheral, hasher: &hasher)
+    BleApiPigeonInternal.deepHash(value: requestEnable, hasher: &hasher)
+    BleApiPigeonInternal.deepHash(value: scan, hasher: &hasher)
+    BleApiPigeonInternal.deepHash(value: scanModeHonoured, hasher: &hasher)
+    BleApiPigeonInternal.deepHash(value: scanFilterAddress, hasher: &hasher)
+    BleApiPigeonInternal.deepHash(value: extendedAdvertisingScan, hasher: &hasher)
+    BleApiPigeonInternal.deepHash(value: codedPhyScan, hasher: &hasher)
+    BleApiPigeonInternal.deepHash(value: legacyOnlyScan, hasher: &hasher)
+    BleApiPigeonInternal.deepHash(value: rawAdvertisementBytes, hasher: &hasher)
+    BleApiPigeonInternal.deepHash(value: foregroundScanPausesInBackground, hasher: &hasher)
+    BleApiPigeonInternal.deepHash(value: maxConnections, hasher: &hasher)
+    BleApiPigeonInternal.deepHash(value: systemAutoReconnect, hasher: &hasher)
+    BleApiPigeonInternal.deepHash(value: connectionPriority, hasher: &hasher)
+    BleApiPigeonInternal.deepHash(value: phy2M, hasher: &hasher)
+    BleApiPigeonInternal.deepHash(value: phyCoded, hasher: &hasher)
+    BleApiPigeonInternal.deepHash(value: mtuRequest, hasher: &hasher)
+    BleApiPigeonInternal.deepHash(value: connectionRssi, hasher: &hasher)
+    BleApiPigeonInternal.deepHash(value: reliableWrite, hasher: &hasher)
+    BleApiPigeonInternal.deepHash(value: servicesChangedEvent, hasher: &hasher)
+    BleApiPigeonInternal.deepHash(value: subscribeModeChoice, hasher: &hasher)
+    BleApiPigeonInternal.deepHash(value: bond, hasher: &hasher)
+    BleApiPigeonInternal.deepHash(value: removeBond, hasher: &hasher)
+    BleApiPigeonInternal.deepHash(value: bondedDeviceList, hasher: &hasher)
+    BleApiPigeonInternal.deepHash(value: bondStateKnown, hasher: &hasher)
+    BleApiPigeonInternal.deepHash(value: systemConnectedDevices, hasher: &hasher)
+    BleApiPigeonInternal.deepHash(value: systemConnectionEvents, hasher: &hasher)
   }
 
   public var description: String {
-    return "PlatformCapabilities(values: \(String(describing: values)), osVersion: \(String(describing: osVersion)))"
+    return "PlatformCapabilities(osVersion: \(String(describing: osVersion)), central: \(String(describing: central)), peripheral: \(String(describing: peripheral)), requestEnable: \(String(describing: requestEnable)), scan: \(String(describing: scan)), scanModeHonoured: \(String(describing: scanModeHonoured)), scanFilterAddress: \(String(describing: scanFilterAddress)), extendedAdvertisingScan: \(String(describing: extendedAdvertisingScan)), codedPhyScan: \(String(describing: codedPhyScan)), legacyOnlyScan: \(String(describing: legacyOnlyScan)), rawAdvertisementBytes: \(String(describing: rawAdvertisementBytes)), foregroundScanPausesInBackground: \(String(describing: foregroundScanPausesInBackground)), maxConnections: \(String(describing: maxConnections)), systemAutoReconnect: \(String(describing: systemAutoReconnect)), connectionPriority: \(String(describing: connectionPriority)), phy2M: \(String(describing: phy2M)), phyCoded: \(String(describing: phyCoded)), mtuRequest: \(String(describing: mtuRequest)), connectionRssi: \(String(describing: connectionRssi)), reliableWrite: \(String(describing: reliableWrite)), servicesChangedEvent: \(String(describing: servicesChangedEvent)), subscribeModeChoice: \(String(describing: subscribeModeChoice)), bond: \(String(describing: bond)), removeBond: \(String(describing: removeBond)), bondedDeviceList: \(String(describing: bondedDeviceList)), bondStateKnown: \(String(describing: bondStateKnown)), systemConnectedDevices: \(String(describing: systemConnectedDevices)), systemConnectionEvents: \(String(describing: systemConnectionEvents)))"
   }
 }
 
@@ -679,22 +824,27 @@ struct PlatformScanResult: Hashable, CustomStringConvertible {
 ///
 /// Generated class from Pigeon that represents data sent in messages.
 struct PlatformScanEvent: Hashable, CustomStringConvertible {
+  /// The id given to startScan; events of an earlier scan are ignored by the core.
+  var scanId: Int64
   var result: PlatformScanResult? = nil
   var error: PlatformErrorDetails? = nil
 
 
   // swift-format-ignore: AlwaysUseLowerCamelCase
   static func fromList(_ pigeonVar_list: [Any?]) -> PlatformScanEvent? {
-    let result: PlatformScanResult? = nilOrValue(pigeonVar_list[0])
-    let error: PlatformErrorDetails? = nilOrValue(pigeonVar_list[1])
+    let scanId = pigeonVar_list[0] as! Int64
+    let result: PlatformScanResult? = nilOrValue(pigeonVar_list[1])
+    let error: PlatformErrorDetails? = nilOrValue(pigeonVar_list[2])
 
     return PlatformScanEvent(
+      scanId: scanId,
       result: result,
       error: error
     )
   }
   func toList() -> [Any?] {
     return [
+      scanId,
       result,
       error,
     ]
@@ -703,17 +853,18 @@ struct PlatformScanEvent: Hashable, CustomStringConvertible {
     if Swift.type(of: lhs) != Swift.type(of: rhs) {
       return false
     }
-    return BleApiPigeonInternal.deepEquals(lhs.result, rhs.result) && BleApiPigeonInternal.deepEquals(lhs.error, rhs.error)
+    return BleApiPigeonInternal.deepEquals(lhs.scanId, rhs.scanId) && BleApiPigeonInternal.deepEquals(lhs.result, rhs.result) && BleApiPigeonInternal.deepEquals(lhs.error, rhs.error)
   }
 
   func hash(into hasher: inout Hasher) {
     hasher.combine("PlatformScanEvent")
+    BleApiPigeonInternal.deepHash(value: scanId, hasher: &hasher)
     BleApiPigeonInternal.deepHash(value: result, hasher: &hasher)
     BleApiPigeonInternal.deepHash(value: error, hasher: &hasher)
   }
 
   public var description: String {
-    return "PlatformScanEvent(result: \(String(describing: result)), error: \(String(describing: error)))"
+    return "PlatformScanEvent(scanId: \(String(describing: scanId)), result: \(String(describing: result)), error: \(String(describing: error)))"
   }
 }
 
@@ -1438,23 +1589,31 @@ var bleApiPigeonMethodCodec = FlutterStandardMethodCodec(readerWriter: BleApiPig
 
 /// Generated protocol from Pigeon that represents a handler of messages from Flutter.
 protocol BleHostApi {
-  func getAdapterState() throws -> PlatformAdapterState
-  func getCapabilities() throws -> PlatformCapabilities
-  func checkPermissions(roles: [PlatformRole], scanForLocation: Bool) throws -> PlatformPermissionStatus
+  /// Called first by every new Dart isolate (also after hot restart). Native closes every scan,
+  /// connection, pending connect and subscription it opened before, then completes (B-LC-3).
+  func initialize() async throws
+  func getAdapterState() async throws -> PlatformAdapterState
+  func getCapabilities() async throws -> PlatformCapabilities
+  func checkPermissions(roles: [PlatformRole], scanForLocation: Bool) async throws -> PlatformPermissionStatus
   func requestPermissions(roles: [PlatformRole], scanForLocation: Bool) async throws -> PlatformPermissionStatus
   func requestEnable() async throws -> Bool
-  func openSettings(page: PlatformSettingsPage) throws
-  func setNativeLogLevel(level: Int64) throws
-  func startScan(filters: [PlatformScanFilter], settings: PlatformScanSettings) async throws
+  func openSettings(page: PlatformSettingsPage) async throws
+  func setNativeLogLevel(level: Int64) async throws
+  /// Completes when the OS accepted the start request. Later failures (e.g. Android onScanFailed)
+  /// arrive as a PlatformScanEvent with [scanId] and an error.
+  func startScan(scanId: Int64, filters: [PlatformScanFilter], settings: PlatformScanSettings) async throws
   func stopScan() async throws
-  func systemConnectedDevices(serviceUuids: [String]) throws -> [PlatformDevice]
-  func bondedDevices() throws -> [PlatformDevice]
-  func knownDevices(deviceIds: [String]) throws -> [PlatformDevice]
-  func startSystemConnectionEvents(serviceUuids: [String], deviceIds: [String]) throws
-  func stopSystemConnectionEvents() throws
+  func systemConnectedDevices(serviceUuids: [String]) async throws -> [PlatformDevice]
+  func bondedDevices() async throws -> [PlatformDevice]
+  func knownDevices(deviceIds: [String]) async throws -> [PlatformDevice]
+  func startSystemConnectionEvents(serviceUuids: [String], deviceIds: [String]) async throws
+  func stopSystemConnectionEvents() async throws
   func connect(deviceId: String, options: PlatformConnectOptions) async throws
   func disconnect(deviceId: String) async throws
   func discoverServices(deviceId: String) async throws -> [PlatformService]
+  /// iOS: a read and a notification share one OS callback (behavior.md B-GR-2). A value that
+  /// completes a pending read on a notifying characteristic is also emitted as a notification.
+  /// Native sends replies and events from one serial queue so their order is kept.
   func readCharacteristic(deviceId: String, characteristicHandle: Int64) async throws -> FlutterStandardTypedData
   /// withoutResponse completes when the OS accepted the packet (native waits for flow control).
   func writeCharacteristic(deviceId: String, characteristicHandle: Int64, value: FlutterStandardTypedData, type: PlatformWriteType) async throws
@@ -1465,14 +1624,14 @@ protocol BleHostApi {
   func beginReliableWrite(deviceId: String) async throws
   func executeReliableWrite(deviceId: String) async throws
   func abortReliableWrite(deviceId: String) async throws
-  func getMtu(deviceId: String) throws -> Int64
-  func maxWriteLength(deviceId: String, type: PlatformWriteType) throws -> Int64
+  func getMtu(deviceId: String) async throws -> Int64
+  func maxWriteLength(deviceId: String, type: PlatformWriteType) async throws -> Int64
   func requestMtu(deviceId: String, desired: Int64) async throws -> Int64
   func readRssi(deviceId: String) async throws -> Int64
   func requestConnectionPriority(deviceId: String, priority: PlatformConnectionPriority) async throws
   func setPreferredPhy(deviceId: String, tx: [PlatformPhy], rx: [PlatformPhy], coded: PlatformCodedPhyOption) async throws -> PlatformPhyInfo
   func readPhy(deviceId: String) async throws -> PlatformPhyInfo
-  func getBondState(deviceId: String) throws -> PlatformBondState
+  func getBondState(deviceId: String) async throws -> PlatformBondState
   func createBond(deviceId: String) async throws -> PlatformBondState
   func removeBond(deviceId: String) async throws
 }
@@ -1483,14 +1642,33 @@ class BleHostApiSetup {
   /// Sets up an instance of `BleHostApi` to handle messages through the `binaryMessenger`.
   static func setUp(binaryMessenger: FlutterBinaryMessenger, api: BleHostApi?, messageChannelSuffix: String = "") {
     let channelSuffix = messageChannelSuffix.count > 0 ? ".\(messageChannelSuffix)" : ""
+    /// Called first by every new Dart isolate (also after hot restart). Native closes every scan,
+    /// connection, pending connect and subscription it opened before, then completes (B-LC-3).
+    let initializeChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.one_ble_connect_platform_interface.BleHostApi.initialize\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
+    if let api = api {
+      initializeChannel.setMessageHandler { _, reply in
+        Task { @MainActor in
+          do {
+            try await api.initialize()
+            reply(wrapResult(nil))
+          } catch {
+            reply(wrapError(error))
+          }
+        }
+      }
+    } else {
+      initializeChannel.setMessageHandler(nil)
+    }
     let getAdapterStateChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.one_ble_connect_platform_interface.BleHostApi.getAdapterState\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
       getAdapterStateChannel.setMessageHandler { _, reply in
-        do {
-          let result = try api.getAdapterState()
-          reply(wrapResult(result))
-        } catch {
-          reply(wrapError(error))
+        Task { @MainActor in
+          do {
+            let result = try await api.getAdapterState()
+            reply(wrapResult(result))
+          } catch {
+            reply(wrapError(error))
+          }
         }
       }
     } else {
@@ -1499,11 +1677,13 @@ class BleHostApiSetup {
     let getCapabilitiesChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.one_ble_connect_platform_interface.BleHostApi.getCapabilities\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
       getCapabilitiesChannel.setMessageHandler { _, reply in
-        do {
-          let result = try api.getCapabilities()
-          reply(wrapResult(result))
-        } catch {
-          reply(wrapError(error))
+        Task { @MainActor in
+          do {
+            let result = try await api.getCapabilities()
+            reply(wrapResult(result))
+          } catch {
+            reply(wrapError(error))
+          }
         }
       }
     } else {
@@ -1515,11 +1695,13 @@ class BleHostApiSetup {
         let args = message as! [Any?]
         let rolesArg = args[0] as! [PlatformRole]
         let scanForLocationArg = args[1] as! Bool
-        do {
-          let result = try api.checkPermissions(roles: rolesArg, scanForLocation: scanForLocationArg)
-          reply(wrapResult(result))
-        } catch {
-          reply(wrapError(error))
+        Task { @MainActor in
+          do {
+            let result = try await api.checkPermissions(roles: rolesArg, scanForLocation: scanForLocationArg)
+            reply(wrapResult(result))
+          } catch {
+            reply(wrapError(error))
+          }
         }
       }
     } else {
@@ -1563,11 +1745,13 @@ class BleHostApiSetup {
       openSettingsChannel.setMessageHandler { message, reply in
         let args = message as! [Any?]
         let pageArg = args[0] as! PlatformSettingsPage
-        do {
-          try api.openSettings(page: pageArg)
-          reply(wrapResult(nil))
-        } catch {
-          reply(wrapError(error))
+        Task { @MainActor in
+          do {
+            try await api.openSettings(page: pageArg)
+            reply(wrapResult(nil))
+          } catch {
+            reply(wrapError(error))
+          }
         }
       }
     } else {
@@ -1578,25 +1762,30 @@ class BleHostApiSetup {
       setNativeLogLevelChannel.setMessageHandler { message, reply in
         let args = message as! [Any?]
         let levelArg = args[0] as! Int64
-        do {
-          try api.setNativeLogLevel(level: levelArg)
-          reply(wrapResult(nil))
-        } catch {
-          reply(wrapError(error))
+        Task { @MainActor in
+          do {
+            try await api.setNativeLogLevel(level: levelArg)
+            reply(wrapResult(nil))
+          } catch {
+            reply(wrapError(error))
+          }
         }
       }
     } else {
       setNativeLogLevelChannel.setMessageHandler(nil)
     }
+    /// Completes when the OS accepted the start request. Later failures (e.g. Android onScanFailed)
+    /// arrive as a PlatformScanEvent with [scanId] and an error.
     let startScanChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.one_ble_connect_platform_interface.BleHostApi.startScan\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
       startScanChannel.setMessageHandler { message, reply in
         let args = message as! [Any?]
-        let filtersArg = args[0] as! [PlatformScanFilter]
-        let settingsArg = args[1] as! PlatformScanSettings
+        let scanIdArg = args[0] as! Int64
+        let filtersArg = args[1] as! [PlatformScanFilter]
+        let settingsArg = args[2] as! PlatformScanSettings
         Task { @MainActor in
           do {
-            try await api.startScan(filters: filtersArg, settings: settingsArg)
+            try await api.startScan(scanId: scanIdArg, filters: filtersArg, settings: settingsArg)
             reply(wrapResult(nil))
           } catch {
             reply(wrapError(error))
@@ -1626,11 +1815,13 @@ class BleHostApiSetup {
       systemConnectedDevicesChannel.setMessageHandler { message, reply in
         let args = message as! [Any?]
         let serviceUuidsArg = args[0] as! [String]
-        do {
-          let result = try api.systemConnectedDevices(serviceUuids: serviceUuidsArg)
-          reply(wrapResult(result))
-        } catch {
-          reply(wrapError(error))
+        Task { @MainActor in
+          do {
+            let result = try await api.systemConnectedDevices(serviceUuids: serviceUuidsArg)
+            reply(wrapResult(result))
+          } catch {
+            reply(wrapError(error))
+          }
         }
       }
     } else {
@@ -1639,11 +1830,13 @@ class BleHostApiSetup {
     let bondedDevicesChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.one_ble_connect_platform_interface.BleHostApi.bondedDevices\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
       bondedDevicesChannel.setMessageHandler { _, reply in
-        do {
-          let result = try api.bondedDevices()
-          reply(wrapResult(result))
-        } catch {
-          reply(wrapError(error))
+        Task { @MainActor in
+          do {
+            let result = try await api.bondedDevices()
+            reply(wrapResult(result))
+          } catch {
+            reply(wrapError(error))
+          }
         }
       }
     } else {
@@ -1654,11 +1847,13 @@ class BleHostApiSetup {
       knownDevicesChannel.setMessageHandler { message, reply in
         let args = message as! [Any?]
         let deviceIdsArg = args[0] as! [String]
-        do {
-          let result = try api.knownDevices(deviceIds: deviceIdsArg)
-          reply(wrapResult(result))
-        } catch {
-          reply(wrapError(error))
+        Task { @MainActor in
+          do {
+            let result = try await api.knownDevices(deviceIds: deviceIdsArg)
+            reply(wrapResult(result))
+          } catch {
+            reply(wrapError(error))
+          }
         }
       }
     } else {
@@ -1670,11 +1865,13 @@ class BleHostApiSetup {
         let args = message as! [Any?]
         let serviceUuidsArg = args[0] as! [String]
         let deviceIdsArg = args[1] as! [String]
-        do {
-          try api.startSystemConnectionEvents(serviceUuids: serviceUuidsArg, deviceIds: deviceIdsArg)
-          reply(wrapResult(nil))
-        } catch {
-          reply(wrapError(error))
+        Task { @MainActor in
+          do {
+            try await api.startSystemConnectionEvents(serviceUuids: serviceUuidsArg, deviceIds: deviceIdsArg)
+            reply(wrapResult(nil))
+          } catch {
+            reply(wrapError(error))
+          }
         }
       }
     } else {
@@ -1683,11 +1880,13 @@ class BleHostApiSetup {
     let stopSystemConnectionEventsChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.one_ble_connect_platform_interface.BleHostApi.stopSystemConnectionEvents\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
       stopSystemConnectionEventsChannel.setMessageHandler { _, reply in
-        do {
-          try api.stopSystemConnectionEvents()
-          reply(wrapResult(nil))
-        } catch {
-          reply(wrapError(error))
+        Task { @MainActor in
+          do {
+            try await api.stopSystemConnectionEvents()
+            reply(wrapResult(nil))
+          } catch {
+            reply(wrapError(error))
+          }
         }
       }
     } else {
@@ -1745,6 +1944,9 @@ class BleHostApiSetup {
     } else {
       discoverServicesChannel.setMessageHandler(nil)
     }
+    /// iOS: a read and a notification share one OS callback (behavior.md B-GR-2). A value that
+    /// completes a pending read on a notifying characteristic is also emitted as a notification.
+    /// Native sends replies and events from one serial queue so their order is kept.
     let readCharacteristicChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.one_ble_connect_platform_interface.BleHostApi.readCharacteristic\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
       readCharacteristicChannel.setMessageHandler { message, reply in
@@ -1897,11 +2099,13 @@ class BleHostApiSetup {
       getMtuChannel.setMessageHandler { message, reply in
         let args = message as! [Any?]
         let deviceIdArg = args[0] as! String
-        do {
-          let result = try api.getMtu(deviceId: deviceIdArg)
-          reply(wrapResult(result))
-        } catch {
-          reply(wrapError(error))
+        Task { @MainActor in
+          do {
+            let result = try await api.getMtu(deviceId: deviceIdArg)
+            reply(wrapResult(result))
+          } catch {
+            reply(wrapError(error))
+          }
         }
       }
     } else {
@@ -1913,11 +2117,13 @@ class BleHostApiSetup {
         let args = message as! [Any?]
         let deviceIdArg = args[0] as! String
         let typeArg = args[1] as! PlatformWriteType
-        do {
-          let result = try api.maxWriteLength(deviceId: deviceIdArg, type: typeArg)
-          reply(wrapResult(result))
-        } catch {
-          reply(wrapError(error))
+        Task { @MainActor in
+          do {
+            let result = try await api.maxWriteLength(deviceId: deviceIdArg, type: typeArg)
+            reply(wrapResult(result))
+          } catch {
+            reply(wrapError(error))
+          }
         }
       }
     } else {
@@ -2018,11 +2224,13 @@ class BleHostApiSetup {
       getBondStateChannel.setMessageHandler { message, reply in
         let args = message as! [Any?]
         let deviceIdArg = args[0] as! String
-        do {
-          let result = try api.getBondState(deviceId: deviceIdArg)
-          reply(wrapResult(result))
-        } catch {
-          reply(wrapError(error))
+        Task { @MainActor in
+          do {
+            let result = try await api.getBondState(deviceId: deviceIdArg)
+            reply(wrapResult(result))
+          } catch {
+            reply(wrapError(error))
+          }
         }
       }
     } else {

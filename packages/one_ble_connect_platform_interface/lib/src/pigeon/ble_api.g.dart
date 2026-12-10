@@ -172,9 +172,24 @@ enum PlatformBondState { unknown, none, bonding, bonded }
 enum PlatformGattEventKind { notification, mtuChanged, servicesChanged, bondStateChanged }
 
 class PlatformErrorDetails {
-  PlatformErrorDetails({required this.code, this.nativeCode, this.nativeName});
+  PlatformErrorDetails({
+    required this.code,
+    this.nativeDomain,
+    this.permissions,
+    this.nativeCode,
+    this.nativeName,
+  });
 
   PlatformErrorCode code;
+
+  /// Namespace of [nativeCode]: Android "gatt" (BluetoothGatt status), "scan" (SCAN_FAILED_*),
+  /// "advertise" (ADVERTISE_FAILED_*), "status" (BluetoothStatusCodes), "bond", "exception";
+  /// iOS "CBErrorDomain", "CBATTErrorDomain", "NSError". Codes overlap across domains.
+  String? nativeDomain;
+
+  /// For permissionDenied: the missing permissions by native name, or "LOCATION_SERVICES"
+  /// (behavior.md B-AD-6).
+  List<String>? permissions;
 
   /// Raw platform status (Android status / error int, CoreBluetooth CBError / CBATTError code).
   int? nativeCode;
@@ -183,7 +198,7 @@ class PlatformErrorDetails {
   String? nativeName;
 
   List<Object?> _toList() {
-    return <Object?>[code, nativeCode, nativeName];
+    return <Object?>[code, nativeDomain, permissions, nativeCode, nativeName];
   }
 
   Object encode() {
@@ -194,8 +209,10 @@ class PlatformErrorDetails {
     result as List<Object?>;
     return PlatformErrorDetails(
       code: result[0]! as PlatformErrorCode,
-      nativeCode: result[1] as int?,
-      nativeName: result[2] as String?,
+      nativeDomain: result[1] as String?,
+      permissions: (result[2] as List<Object?>?)?.cast<String>(),
+      nativeCode: result[3] as int?,
+      nativeName: result[4] as String?,
     );
   }
 
@@ -209,6 +226,8 @@ class PlatformErrorDetails {
       return true;
     }
     return _deepEquals(code, other.code) &&
+        _deepEquals(nativeDomain, other.nativeDomain) &&
+        _deepEquals(permissions, other.permissions) &&
         _deepEquals(nativeCode, other.nativeCode) &&
         _deepEquals(nativeName, other.nativeName);
   }
@@ -219,7 +238,7 @@ class PlatformErrorDetails {
 
   @override
   String toString() {
-    return 'PlatformErrorDetails(code: $code, nativeCode: $nativeCode, nativeName: $nativeName)';
+    return 'PlatformErrorDetails(code: $code, nativeDomain: $nativeDomain, permissions: $permissions, nativeCode: $nativeCode, nativeName: $nativeName)';
   }
 }
 
@@ -276,18 +295,128 @@ class PlatformPermissionStatus {
   }
 }
 
-/// Capabilities as name → value. Values are bool or int (null = platform does not report it).
-/// Names are the BleCapabilities field names in docs/spec/api.md §2.1.
+/// What this device and OS can do (api.md §2.1). Null = the platform does not report it.
+/// Peripheral-role fields are added in T-201b, L2CAP/background/accessory fields in T-201c.
 class PlatformCapabilities {
-  PlatformCapabilities({required this.values, required this.osVersion});
-
-  Map<String, Object?> values;
+  PlatformCapabilities({
+    required this.osVersion,
+    required this.central,
+    required this.peripheral,
+    required this.requestEnable,
+    required this.scan,
+    required this.scanModeHonoured,
+    required this.scanFilterAddress,
+    required this.extendedAdvertisingScan,
+    required this.codedPhyScan,
+    required this.legacyOnlyScan,
+    required this.rawAdvertisementBytes,
+    required this.foregroundScanPausesInBackground,
+    this.maxConnections,
+    required this.systemAutoReconnect,
+    required this.connectionPriority,
+    required this.phy2M,
+    required this.phyCoded,
+    required this.mtuRequest,
+    required this.connectionRssi,
+    required this.reliableWrite,
+    required this.servicesChangedEvent,
+    required this.subscribeModeChoice,
+    required this.bond,
+    required this.removeBond,
+    required this.bondedDeviceList,
+    required this.bondStateKnown,
+    required this.systemConnectedDevices,
+    required this.systemConnectionEvents,
+  });
 
   /// "android 34" / "ios 18.2" — for logs and conformance capability profiles.
   String osVersion;
 
+  bool central;
+
+  bool peripheral;
+
+  bool requestEnable;
+
+  bool scan;
+
+  bool scanModeHonoured;
+
+  bool scanFilterAddress;
+
+  bool extendedAdvertisingScan;
+
+  bool codedPhyScan;
+
+  bool legacyOnlyScan;
+
+  bool rawAdvertisementBytes;
+
+  bool foregroundScanPausesInBackground;
+
+  int? maxConnections;
+
+  bool systemAutoReconnect;
+
+  bool connectionPriority;
+
+  bool phy2M;
+
+  bool phyCoded;
+
+  bool mtuRequest;
+
+  bool connectionRssi;
+
+  bool reliableWrite;
+
+  bool servicesChangedEvent;
+
+  bool subscribeModeChoice;
+
+  bool bond;
+
+  bool removeBond;
+
+  bool bondedDeviceList;
+
+  bool bondStateKnown;
+
+  bool systemConnectedDevices;
+
+  bool systemConnectionEvents;
+
   List<Object?> _toList() {
-    return <Object?>[values, osVersion];
+    return <Object?>[
+      osVersion,
+      central,
+      peripheral,
+      requestEnable,
+      scan,
+      scanModeHonoured,
+      scanFilterAddress,
+      extendedAdvertisingScan,
+      codedPhyScan,
+      legacyOnlyScan,
+      rawAdvertisementBytes,
+      foregroundScanPausesInBackground,
+      maxConnections,
+      systemAutoReconnect,
+      connectionPriority,
+      phy2M,
+      phyCoded,
+      mtuRequest,
+      connectionRssi,
+      reliableWrite,
+      servicesChangedEvent,
+      subscribeModeChoice,
+      bond,
+      removeBond,
+      bondedDeviceList,
+      bondStateKnown,
+      systemConnectedDevices,
+      systemConnectionEvents,
+    ];
   }
 
   Object encode() {
@@ -297,8 +426,34 @@ class PlatformCapabilities {
   static PlatformCapabilities decode(Object result) {
     result as List<Object?>;
     return PlatformCapabilities(
-      values: (result[0]! as Map<Object?, Object?>).cast<String, Object?>(),
-      osVersion: result[1]! as String,
+      osVersion: result[0]! as String,
+      central: result[1]! as bool,
+      peripheral: result[2]! as bool,
+      requestEnable: result[3]! as bool,
+      scan: result[4]! as bool,
+      scanModeHonoured: result[5]! as bool,
+      scanFilterAddress: result[6]! as bool,
+      extendedAdvertisingScan: result[7]! as bool,
+      codedPhyScan: result[8]! as bool,
+      legacyOnlyScan: result[9]! as bool,
+      rawAdvertisementBytes: result[10]! as bool,
+      foregroundScanPausesInBackground: result[11]! as bool,
+      maxConnections: result[12] as int?,
+      systemAutoReconnect: result[13]! as bool,
+      connectionPriority: result[14]! as bool,
+      phy2M: result[15]! as bool,
+      phyCoded: result[16]! as bool,
+      mtuRequest: result[17]! as bool,
+      connectionRssi: result[18]! as bool,
+      reliableWrite: result[19]! as bool,
+      servicesChangedEvent: result[20]! as bool,
+      subscribeModeChoice: result[21]! as bool,
+      bond: result[22]! as bool,
+      removeBond: result[23]! as bool,
+      bondedDeviceList: result[24]! as bool,
+      bondStateKnown: result[25]! as bool,
+      systemConnectedDevices: result[26]! as bool,
+      systemConnectionEvents: result[27]! as bool,
     );
   }
 
@@ -311,7 +466,34 @@ class PlatformCapabilities {
     if (identical(this, other)) {
       return true;
     }
-    return _deepEquals(values, other.values) && _deepEquals(osVersion, other.osVersion);
+    return _deepEquals(osVersion, other.osVersion) &&
+        _deepEquals(central, other.central) &&
+        _deepEquals(peripheral, other.peripheral) &&
+        _deepEquals(requestEnable, other.requestEnable) &&
+        _deepEquals(scan, other.scan) &&
+        _deepEquals(scanModeHonoured, other.scanModeHonoured) &&
+        _deepEquals(scanFilterAddress, other.scanFilterAddress) &&
+        _deepEquals(extendedAdvertisingScan, other.extendedAdvertisingScan) &&
+        _deepEquals(codedPhyScan, other.codedPhyScan) &&
+        _deepEquals(legacyOnlyScan, other.legacyOnlyScan) &&
+        _deepEquals(rawAdvertisementBytes, other.rawAdvertisementBytes) &&
+        _deepEquals(foregroundScanPausesInBackground, other.foregroundScanPausesInBackground) &&
+        _deepEquals(maxConnections, other.maxConnections) &&
+        _deepEquals(systemAutoReconnect, other.systemAutoReconnect) &&
+        _deepEquals(connectionPriority, other.connectionPriority) &&
+        _deepEquals(phy2M, other.phy2M) &&
+        _deepEquals(phyCoded, other.phyCoded) &&
+        _deepEquals(mtuRequest, other.mtuRequest) &&
+        _deepEquals(connectionRssi, other.connectionRssi) &&
+        _deepEquals(reliableWrite, other.reliableWrite) &&
+        _deepEquals(servicesChangedEvent, other.servicesChangedEvent) &&
+        _deepEquals(subscribeModeChoice, other.subscribeModeChoice) &&
+        _deepEquals(bond, other.bond) &&
+        _deepEquals(removeBond, other.removeBond) &&
+        _deepEquals(bondedDeviceList, other.bondedDeviceList) &&
+        _deepEquals(bondStateKnown, other.bondStateKnown) &&
+        _deepEquals(systemConnectedDevices, other.systemConnectedDevices) &&
+        _deepEquals(systemConnectionEvents, other.systemConnectionEvents);
   }
 
   @override
@@ -320,7 +502,7 @@ class PlatformCapabilities {
 
   @override
   String toString() {
-    return 'PlatformCapabilities(values: $values, osVersion: $osVersion)';
+    return 'PlatformCapabilities(osVersion: $osVersion, central: $central, peripheral: $peripheral, requestEnable: $requestEnable, scan: $scan, scanModeHonoured: $scanModeHonoured, scanFilterAddress: $scanFilterAddress, extendedAdvertisingScan: $extendedAdvertisingScan, codedPhyScan: $codedPhyScan, legacyOnlyScan: $legacyOnlyScan, rawAdvertisementBytes: $rawAdvertisementBytes, foregroundScanPausesInBackground: $foregroundScanPausesInBackground, maxConnections: $maxConnections, systemAutoReconnect: $systemAutoReconnect, connectionPriority: $connectionPriority, phy2M: $phy2M, phyCoded: $phyCoded, mtuRequest: $mtuRequest, connectionRssi: $connectionRssi, reliableWrite: $reliableWrite, servicesChangedEvent: $servicesChangedEvent, subscribeModeChoice: $subscribeModeChoice, bond: $bond, removeBond: $removeBond, bondedDeviceList: $bondedDeviceList, bondStateKnown: $bondStateKnown, systemConnectedDevices: $systemConnectedDevices, systemConnectionEvents: $systemConnectionEvents)';
   }
 }
 
@@ -600,14 +782,17 @@ class PlatformScanResult {
 
 /// A scan stream event: a result, or the scan ended with an error (B-SC-6).
 class PlatformScanEvent {
-  PlatformScanEvent({this.result, this.error});
+  PlatformScanEvent({required this.scanId, this.result, this.error});
+
+  /// The id given to startScan; events of an earlier scan are ignored by the core.
+  int scanId;
 
   PlatformScanResult? result;
 
   PlatformErrorDetails? error;
 
   List<Object?> _toList() {
-    return <Object?>[result, error];
+    return <Object?>[scanId, result, error];
   }
 
   Object encode() {
@@ -617,8 +802,9 @@ class PlatformScanEvent {
   static PlatformScanEvent decode(Object result) {
     result as List<Object?>;
     return PlatformScanEvent(
-      result: result[0] as PlatformScanResult?,
-      error: result[1] as PlatformErrorDetails?,
+      scanId: result[0]! as int,
+      result: result[1] as PlatformScanResult?,
+      error: result[2] as PlatformErrorDetails?,
     );
   }
 
@@ -631,7 +817,9 @@ class PlatformScanEvent {
     if (identical(this, other)) {
       return true;
     }
-    return _deepEquals(result, other.result) && _deepEquals(error, other.error);
+    return _deepEquals(scanId, other.scanId) &&
+        _deepEquals(result, other.result) &&
+        _deepEquals(error, other.error);
   }
 
   @override
@@ -640,7 +828,7 @@ class PlatformScanEvent {
 
   @override
   String toString() {
-    return 'PlatformScanEvent(result: $result, error: $error)';
+    return 'PlatformScanEvent(scanId: $scanId, result: $result, error: $error)';
   }
 }
 
@@ -1371,6 +1559,21 @@ class BleHostApi {
 
   final String pigeonVar_messageChannelSuffix;
 
+  /// Called first by every new Dart isolate (also after hot restart). Native closes every scan,
+  /// connection, pending connect and subscription it opened before, then completes (B-LC-3).
+  Future<void> initialize() async {
+    final pigeonVar_channelName =
+        'dev.flutter.pigeon.one_ble_connect_platform_interface.BleHostApi.initialize$pigeonVar_messageChannelSuffix';
+    final pigeonVar_channel = BasicMessageChannel<Object?>(
+      pigeonVar_channelName,
+      pigeonChannelCodec,
+      binaryMessenger: pigeonVar_binaryMessenger,
+    );
+    final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(null);
+    final pigeonVar_replyList = await pigeonVar_sendFuture as List<Object?>?;
+    _extractReplyValueOrThrow(pigeonVar_replyList, pigeonVar_channelName, isNullValid: true);
+  }
+
   Future<PlatformAdapterState> getAdapterState() async {
     final pigeonVar_channelName =
         'dev.flutter.pigeon.one_ble_connect_platform_interface.BleHostApi.getAdapterState$pigeonVar_messageChannelSuffix';
@@ -1499,7 +1702,13 @@ class BleHostApi {
     _extractReplyValueOrThrow(pigeonVar_replyList, pigeonVar_channelName, isNullValid: true);
   }
 
-  Future<void> startScan(List<PlatformScanFilter> filters, PlatformScanSettings settings) async {
+  /// Completes when the OS accepted the start request. Later failures (e.g. Android onScanFailed)
+  /// arrive as a PlatformScanEvent with [scanId] and an error.
+  Future<void> startScan(
+    int scanId,
+    List<PlatformScanFilter> filters,
+    PlatformScanSettings settings,
+  ) async {
     final pigeonVar_channelName =
         'dev.flutter.pigeon.one_ble_connect_platform_interface.BleHostApi.startScan$pigeonVar_messageChannelSuffix';
     final pigeonVar_channel = BasicMessageChannel<Object?>(
@@ -1508,6 +1717,7 @@ class BleHostApi {
       binaryMessenger: pigeonVar_binaryMessenger,
     );
     final Future<Object?> pigeonVar_sendFuture = pigeonVar_channel.send(<Object?>[
+      scanId,
       filters,
       settings,
     ]);
@@ -1661,6 +1871,9 @@ class BleHostApi {
     return (pigeonVar_replyValue! as List<Object?>).cast<PlatformService>();
   }
 
+  /// iOS: a read and a notification share one OS callback (behavior.md B-GR-2). A value that
+  /// completes a pending read on a notifying characteristic is also emitted as a notification.
+  /// Native sends replies and events from one serial queue so their order is kept.
   Future<Uint8List> readCharacteristic(String deviceId, int characteristicHandle) async {
     final pigeonVar_channelName =
         'dev.flutter.pigeon.one_ble_connect_platform_interface.BleHostApi.readCharacteristic$pigeonVar_messageChannelSuffix';

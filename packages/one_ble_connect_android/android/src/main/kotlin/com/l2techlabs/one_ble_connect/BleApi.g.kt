@@ -457,6 +457,17 @@ enum class PlatformGattEventKind(val raw: Int) {
 /** Generated class from Pigeon that represents data sent in messages. */
 data class PlatformErrorDetails (
   val code: PlatformErrorCode,
+  /**
+   * Namespace of [nativeCode]: Android "gatt" (BluetoothGatt status), "scan" (SCAN_FAILED_*),
+   * "advertise" (ADVERTISE_FAILED_*), "status" (BluetoothStatusCodes), "bond", "exception";
+   * iOS "CBErrorDomain", "CBATTErrorDomain", "NSError". Codes overlap across domains.
+   */
+  val nativeDomain: String? = null,
+  /**
+   * For permissionDenied: the missing permissions by native name, or "LOCATION_SERVICES"
+   * (behavior.md B-AD-6).
+   */
+  val permissions: List<String>? = null,
   /** Raw platform status (Android status / error int, CoreBluetooth CBError / CBATTError code). */
   val nativeCode: Long? = null,
   /** Platform constant name, e.g. "GATT_INSUFFICIENT_AUTHENTICATION", "CBATTErrorDomain 5". */
@@ -466,14 +477,18 @@ data class PlatformErrorDetails (
   companion object {
     fun fromList(pigeonVar_list: List<Any?>): PlatformErrorDetails {
       val code = pigeonVar_list[0] as PlatformErrorCode
-      val nativeCode = pigeonVar_list[1] as Long?
-      val nativeName = pigeonVar_list[2] as String?
-      return PlatformErrorDetails(code, nativeCode, nativeName)
+      val nativeDomain = pigeonVar_list[1] as String?
+      val permissions = pigeonVar_list[2] as List<String>?
+      val nativeCode = pigeonVar_list[3] as Long?
+      val nativeName = pigeonVar_list[4] as String?
+      return PlatformErrorDetails(code, nativeDomain, permissions, nativeCode, nativeName)
     }
   }
   fun toList(): List<Any?> {
     return listOf(
       code,
+      nativeDomain,
+      permissions,
       nativeCode,
       nativeName,
     )
@@ -486,18 +501,20 @@ data class PlatformErrorDetails (
       return true
     }
     val other = other as PlatformErrorDetails
-    return BleApiPigeonUtils.deepEquals(this.code, other.code) && BleApiPigeonUtils.deepEquals(this.nativeCode, other.nativeCode) && BleApiPigeonUtils.deepEquals(this.nativeName, other.nativeName)
+    return BleApiPigeonUtils.deepEquals(this.code, other.code) && BleApiPigeonUtils.deepEquals(this.nativeDomain, other.nativeDomain) && BleApiPigeonUtils.deepEquals(this.permissions, other.permissions) && BleApiPigeonUtils.deepEquals(this.nativeCode, other.nativeCode) && BleApiPigeonUtils.deepEquals(this.nativeName, other.nativeName)
   }
 
   override fun hashCode(): Int {
     var result = javaClass.hashCode()
     result = 31 * result + BleApiPigeonUtils.deepHash(this.code)
+    result = 31 * result + BleApiPigeonUtils.deepHash(this.nativeDomain)
+    result = 31 * result + BleApiPigeonUtils.deepHash(this.permissions)
     result = 31 * result + BleApiPigeonUtils.deepHash(this.nativeCode)
     result = 31 * result + BleApiPigeonUtils.deepHash(this.nativeName)
     return result
   }
   override fun toString(): String {
-    return "PlatformErrorDetails(code=$code, nativeCode=$nativeCode, nativeName=$nativeName)"
+    return "PlatformErrorDetails(code=$code, nativeDomain=$nativeDomain, permissions=$permissions, nativeCode=$nativeCode, nativeName=$nativeName)"
   }
 }
 
@@ -552,28 +569,106 @@ data class PlatformPermissionStatus (
 }
 
 /**
- * Capabilities as name → value. Values are bool or int (null = platform does not report it).
- * Names are the BleCapabilities field names in docs/spec/api.md §2.1.
+ * What this device and OS can do (api.md §2.1). Null = the platform does not report it.
+ * Peripheral-role fields are added in T-201b, L2CAP/background/accessory fields in T-201c.
  *
  * Generated class from Pigeon that represents data sent in messages.
  */
 data class PlatformCapabilities (
-  val values: Map<String, Any?>,
   /** "android 34" / "ios 18.2" — for logs and conformance capability profiles. */
-  val osVersion: String
+  val osVersion: String,
+  val central: Boolean,
+  val peripheral: Boolean,
+  val requestEnable: Boolean,
+  val scan: Boolean,
+  val scanModeHonoured: Boolean,
+  val scanFilterAddress: Boolean,
+  val extendedAdvertisingScan: Boolean,
+  val codedPhyScan: Boolean,
+  val legacyOnlyScan: Boolean,
+  val rawAdvertisementBytes: Boolean,
+  val foregroundScanPausesInBackground: Boolean,
+  val maxConnections: Long? = null,
+  val systemAutoReconnect: Boolean,
+  val connectionPriority: Boolean,
+  val phy2M: Boolean,
+  val phyCoded: Boolean,
+  val mtuRequest: Boolean,
+  val connectionRssi: Boolean,
+  val reliableWrite: Boolean,
+  val servicesChangedEvent: Boolean,
+  val subscribeModeChoice: Boolean,
+  val bond: Boolean,
+  val removeBond: Boolean,
+  val bondedDeviceList: Boolean,
+  val bondStateKnown: Boolean,
+  val systemConnectedDevices: Boolean,
+  val systemConnectionEvents: Boolean
 )
  {
   companion object {
     fun fromList(pigeonVar_list: List<Any?>): PlatformCapabilities {
-      val values = pigeonVar_list[0] as Map<String, Any?>
-      val osVersion = pigeonVar_list[1] as String
-      return PlatformCapabilities(values, osVersion)
+      val osVersion = pigeonVar_list[0] as String
+      val central = pigeonVar_list[1] as Boolean
+      val peripheral = pigeonVar_list[2] as Boolean
+      val requestEnable = pigeonVar_list[3] as Boolean
+      val scan = pigeonVar_list[4] as Boolean
+      val scanModeHonoured = pigeonVar_list[5] as Boolean
+      val scanFilterAddress = pigeonVar_list[6] as Boolean
+      val extendedAdvertisingScan = pigeonVar_list[7] as Boolean
+      val codedPhyScan = pigeonVar_list[8] as Boolean
+      val legacyOnlyScan = pigeonVar_list[9] as Boolean
+      val rawAdvertisementBytes = pigeonVar_list[10] as Boolean
+      val foregroundScanPausesInBackground = pigeonVar_list[11] as Boolean
+      val maxConnections = pigeonVar_list[12] as Long?
+      val systemAutoReconnect = pigeonVar_list[13] as Boolean
+      val connectionPriority = pigeonVar_list[14] as Boolean
+      val phy2M = pigeonVar_list[15] as Boolean
+      val phyCoded = pigeonVar_list[16] as Boolean
+      val mtuRequest = pigeonVar_list[17] as Boolean
+      val connectionRssi = pigeonVar_list[18] as Boolean
+      val reliableWrite = pigeonVar_list[19] as Boolean
+      val servicesChangedEvent = pigeonVar_list[20] as Boolean
+      val subscribeModeChoice = pigeonVar_list[21] as Boolean
+      val bond = pigeonVar_list[22] as Boolean
+      val removeBond = pigeonVar_list[23] as Boolean
+      val bondedDeviceList = pigeonVar_list[24] as Boolean
+      val bondStateKnown = pigeonVar_list[25] as Boolean
+      val systemConnectedDevices = pigeonVar_list[26] as Boolean
+      val systemConnectionEvents = pigeonVar_list[27] as Boolean
+      return PlatformCapabilities(osVersion, central, peripheral, requestEnable, scan, scanModeHonoured, scanFilterAddress, extendedAdvertisingScan, codedPhyScan, legacyOnlyScan, rawAdvertisementBytes, foregroundScanPausesInBackground, maxConnections, systemAutoReconnect, connectionPriority, phy2M, phyCoded, mtuRequest, connectionRssi, reliableWrite, servicesChangedEvent, subscribeModeChoice, bond, removeBond, bondedDeviceList, bondStateKnown, systemConnectedDevices, systemConnectionEvents)
     }
   }
   fun toList(): List<Any?> {
     return listOf(
-      values,
       osVersion,
+      central,
+      peripheral,
+      requestEnable,
+      scan,
+      scanModeHonoured,
+      scanFilterAddress,
+      extendedAdvertisingScan,
+      codedPhyScan,
+      legacyOnlyScan,
+      rawAdvertisementBytes,
+      foregroundScanPausesInBackground,
+      maxConnections,
+      systemAutoReconnect,
+      connectionPriority,
+      phy2M,
+      phyCoded,
+      mtuRequest,
+      connectionRssi,
+      reliableWrite,
+      servicesChangedEvent,
+      subscribeModeChoice,
+      bond,
+      removeBond,
+      bondedDeviceList,
+      bondStateKnown,
+      systemConnectedDevices,
+      systemConnectionEvents,
     )
   }
   override fun equals(other: Any?): Boolean {
@@ -584,17 +679,43 @@ data class PlatformCapabilities (
       return true
     }
     val other = other as PlatformCapabilities
-    return BleApiPigeonUtils.deepEquals(this.values, other.values) && BleApiPigeonUtils.deepEquals(this.osVersion, other.osVersion)
+    return BleApiPigeonUtils.deepEquals(this.osVersion, other.osVersion) && BleApiPigeonUtils.deepEquals(this.central, other.central) && BleApiPigeonUtils.deepEquals(this.peripheral, other.peripheral) && BleApiPigeonUtils.deepEquals(this.requestEnable, other.requestEnable) && BleApiPigeonUtils.deepEquals(this.scan, other.scan) && BleApiPigeonUtils.deepEquals(this.scanModeHonoured, other.scanModeHonoured) && BleApiPigeonUtils.deepEquals(this.scanFilterAddress, other.scanFilterAddress) && BleApiPigeonUtils.deepEquals(this.extendedAdvertisingScan, other.extendedAdvertisingScan) && BleApiPigeonUtils.deepEquals(this.codedPhyScan, other.codedPhyScan) && BleApiPigeonUtils.deepEquals(this.legacyOnlyScan, other.legacyOnlyScan) && BleApiPigeonUtils.deepEquals(this.rawAdvertisementBytes, other.rawAdvertisementBytes) && BleApiPigeonUtils.deepEquals(this.foregroundScanPausesInBackground, other.foregroundScanPausesInBackground) && BleApiPigeonUtils.deepEquals(this.maxConnections, other.maxConnections) && BleApiPigeonUtils.deepEquals(this.systemAutoReconnect, other.systemAutoReconnect) && BleApiPigeonUtils.deepEquals(this.connectionPriority, other.connectionPriority) && BleApiPigeonUtils.deepEquals(this.phy2M, other.phy2M) && BleApiPigeonUtils.deepEquals(this.phyCoded, other.phyCoded) && BleApiPigeonUtils.deepEquals(this.mtuRequest, other.mtuRequest) && BleApiPigeonUtils.deepEquals(this.connectionRssi, other.connectionRssi) && BleApiPigeonUtils.deepEquals(this.reliableWrite, other.reliableWrite) && BleApiPigeonUtils.deepEquals(this.servicesChangedEvent, other.servicesChangedEvent) && BleApiPigeonUtils.deepEquals(this.subscribeModeChoice, other.subscribeModeChoice) && BleApiPigeonUtils.deepEquals(this.bond, other.bond) && BleApiPigeonUtils.deepEquals(this.removeBond, other.removeBond) && BleApiPigeonUtils.deepEquals(this.bondedDeviceList, other.bondedDeviceList) && BleApiPigeonUtils.deepEquals(this.bondStateKnown, other.bondStateKnown) && BleApiPigeonUtils.deepEquals(this.systemConnectedDevices, other.systemConnectedDevices) && BleApiPigeonUtils.deepEquals(this.systemConnectionEvents, other.systemConnectionEvents)
   }
 
   override fun hashCode(): Int {
     var result = javaClass.hashCode()
-    result = 31 * result + BleApiPigeonUtils.deepHash(this.values)
     result = 31 * result + BleApiPigeonUtils.deepHash(this.osVersion)
+    result = 31 * result + BleApiPigeonUtils.deepHash(this.central)
+    result = 31 * result + BleApiPigeonUtils.deepHash(this.peripheral)
+    result = 31 * result + BleApiPigeonUtils.deepHash(this.requestEnable)
+    result = 31 * result + BleApiPigeonUtils.deepHash(this.scan)
+    result = 31 * result + BleApiPigeonUtils.deepHash(this.scanModeHonoured)
+    result = 31 * result + BleApiPigeonUtils.deepHash(this.scanFilterAddress)
+    result = 31 * result + BleApiPigeonUtils.deepHash(this.extendedAdvertisingScan)
+    result = 31 * result + BleApiPigeonUtils.deepHash(this.codedPhyScan)
+    result = 31 * result + BleApiPigeonUtils.deepHash(this.legacyOnlyScan)
+    result = 31 * result + BleApiPigeonUtils.deepHash(this.rawAdvertisementBytes)
+    result = 31 * result + BleApiPigeonUtils.deepHash(this.foregroundScanPausesInBackground)
+    result = 31 * result + BleApiPigeonUtils.deepHash(this.maxConnections)
+    result = 31 * result + BleApiPigeonUtils.deepHash(this.systemAutoReconnect)
+    result = 31 * result + BleApiPigeonUtils.deepHash(this.connectionPriority)
+    result = 31 * result + BleApiPigeonUtils.deepHash(this.phy2M)
+    result = 31 * result + BleApiPigeonUtils.deepHash(this.phyCoded)
+    result = 31 * result + BleApiPigeonUtils.deepHash(this.mtuRequest)
+    result = 31 * result + BleApiPigeonUtils.deepHash(this.connectionRssi)
+    result = 31 * result + BleApiPigeonUtils.deepHash(this.reliableWrite)
+    result = 31 * result + BleApiPigeonUtils.deepHash(this.servicesChangedEvent)
+    result = 31 * result + BleApiPigeonUtils.deepHash(this.subscribeModeChoice)
+    result = 31 * result + BleApiPigeonUtils.deepHash(this.bond)
+    result = 31 * result + BleApiPigeonUtils.deepHash(this.removeBond)
+    result = 31 * result + BleApiPigeonUtils.deepHash(this.bondedDeviceList)
+    result = 31 * result + BleApiPigeonUtils.deepHash(this.bondStateKnown)
+    result = 31 * result + BleApiPigeonUtils.deepHash(this.systemConnectedDevices)
+    result = 31 * result + BleApiPigeonUtils.deepHash(this.systemConnectionEvents)
     return result
   }
   override fun toString(): String {
-    return "PlatformCapabilities(values=$values, osVersion=$osVersion)"
+    return "PlatformCapabilities(osVersion=$osVersion, central=$central, peripheral=$peripheral, requestEnable=$requestEnable, scan=$scan, scanModeHonoured=$scanModeHonoured, scanFilterAddress=$scanFilterAddress, extendedAdvertisingScan=$extendedAdvertisingScan, codedPhyScan=$codedPhyScan, legacyOnlyScan=$legacyOnlyScan, rawAdvertisementBytes=$rawAdvertisementBytes, foregroundScanPausesInBackground=$foregroundScanPausesInBackground, maxConnections=$maxConnections, systemAutoReconnect=$systemAutoReconnect, connectionPriority=$connectionPriority, phy2M=$phy2M, phyCoded=$phyCoded, mtuRequest=$mtuRequest, connectionRssi=$connectionRssi, reliableWrite=$reliableWrite, servicesChangedEvent=$servicesChangedEvent, subscribeModeChoice=$subscribeModeChoice, bond=$bond, removeBond=$removeBond, bondedDeviceList=$bondedDeviceList, bondStateKnown=$bondStateKnown, systemConnectedDevices=$systemConnectedDevices, systemConnectionEvents=$systemConnectionEvents)"
   }
 }
 
@@ -813,19 +934,23 @@ data class PlatformScanResult (
  * Generated class from Pigeon that represents data sent in messages.
  */
 data class PlatformScanEvent (
+  /** The id given to startScan; events of an earlier scan are ignored by the core. */
+  val scanId: Long,
   val result: PlatformScanResult? = null,
   val error: PlatformErrorDetails? = null
 )
  {
   companion object {
     fun fromList(pigeonVar_list: List<Any?>): PlatformScanEvent {
-      val result = pigeonVar_list[0] as PlatformScanResult?
-      val error = pigeonVar_list[1] as PlatformErrorDetails?
-      return PlatformScanEvent(result, error)
+      val scanId = pigeonVar_list[0] as Long
+      val result = pigeonVar_list[1] as PlatformScanResult?
+      val error = pigeonVar_list[2] as PlatformErrorDetails?
+      return PlatformScanEvent(scanId, result, error)
     }
   }
   fun toList(): List<Any?> {
     return listOf(
+      scanId,
       result,
       error,
     )
@@ -838,17 +963,18 @@ data class PlatformScanEvent (
       return true
     }
     val other = other as PlatformScanEvent
-    return BleApiPigeonUtils.deepEquals(this.result, other.result) && BleApiPigeonUtils.deepEquals(this.error, other.error)
+    return BleApiPigeonUtils.deepEquals(this.scanId, other.scanId) && BleApiPigeonUtils.deepEquals(this.result, other.result) && BleApiPigeonUtils.deepEquals(this.error, other.error)
   }
 
   override fun hashCode(): Int {
     var result = javaClass.hashCode()
+    result = 31 * result + BleApiPigeonUtils.deepHash(this.scanId)
     result = 31 * result + BleApiPigeonUtils.deepHash(this.result)
     result = 31 * result + BleApiPigeonUtils.deepHash(this.error)
     return result
   }
   override fun toString(): String {
-    return "PlatformScanEvent(result=$result, error=$error)"
+    return "PlatformScanEvent(scanId=$scanId, result=$result, error=$error)"
   }
 }
 
@@ -1624,23 +1750,37 @@ val BleApiPigeonMethodCodec = StandardMethodCodec(BleApiPigeonCodec())
 
 /** Generated interface from Pigeon that represents a handler of messages from Flutter. */
 interface BleHostApi {
-  fun getAdapterState(): PlatformAdapterState
-  fun getCapabilities(): PlatformCapabilities
-  fun checkPermissions(roles: List<PlatformRole>, scanForLocation: Boolean): PlatformPermissionStatus
+  /**
+   * Called first by every new Dart isolate (also after hot restart). Native closes every scan,
+   * connection, pending connect and subscription it opened before, then completes (B-LC-3).
+   */
+  suspend fun initialize()
+  suspend fun getAdapterState(): PlatformAdapterState
+  suspend fun getCapabilities(): PlatformCapabilities
+  suspend fun checkPermissions(roles: List<PlatformRole>, scanForLocation: Boolean): PlatformPermissionStatus
   suspend fun requestPermissions(roles: List<PlatformRole>, scanForLocation: Boolean): PlatformPermissionStatus
   suspend fun requestEnable(): Boolean
-  fun openSettings(page: PlatformSettingsPage)
-  fun setNativeLogLevel(level: Long)
-  suspend fun startScan(filters: List<PlatformScanFilter>, settings: PlatformScanSettings)
+  suspend fun openSettings(page: PlatformSettingsPage)
+  suspend fun setNativeLogLevel(level: Long)
+  /**
+   * Completes when the OS accepted the start request. Later failures (e.g. Android onScanFailed)
+   * arrive as a PlatformScanEvent with [scanId] and an error.
+   */
+  suspend fun startScan(scanId: Long, filters: List<PlatformScanFilter>, settings: PlatformScanSettings)
   suspend fun stopScan()
-  fun systemConnectedDevices(serviceUuids: List<String>): List<PlatformDevice>
-  fun bondedDevices(): List<PlatformDevice>
-  fun knownDevices(deviceIds: List<String>): List<PlatformDevice>
-  fun startSystemConnectionEvents(serviceUuids: List<String>, deviceIds: List<String>)
-  fun stopSystemConnectionEvents()
+  suspend fun systemConnectedDevices(serviceUuids: List<String>): List<PlatformDevice>
+  suspend fun bondedDevices(): List<PlatformDevice>
+  suspend fun knownDevices(deviceIds: List<String>): List<PlatformDevice>
+  suspend fun startSystemConnectionEvents(serviceUuids: List<String>, deviceIds: List<String>)
+  suspend fun stopSystemConnectionEvents()
   suspend fun connect(deviceId: String, options: PlatformConnectOptions)
   suspend fun disconnect(deviceId: String)
   suspend fun discoverServices(deviceId: String): List<PlatformService>
+  /**
+   * iOS: a read and a notification share one OS callback (behavior.md B-GR-2). A value that
+   * completes a pending read on a notifying characteristic is also emitted as a notification.
+   * Native sends replies and events from one serial queue so their order is kept.
+   */
   suspend fun readCharacteristic(deviceId: String, characteristicHandle: Long): ByteArray
   /** withoutResponse completes when the OS accepted the packet (native waits for flow control). */
   suspend fun writeCharacteristic(deviceId: String, characteristicHandle: Long, value: ByteArray, type: PlatformWriteType)
@@ -1651,14 +1791,14 @@ interface BleHostApi {
   suspend fun beginReliableWrite(deviceId: String)
   suspend fun executeReliableWrite(deviceId: String)
   suspend fun abortReliableWrite(deviceId: String)
-  fun getMtu(deviceId: String): Long
-  fun maxWriteLength(deviceId: String, type: PlatformWriteType): Long
+  suspend fun getMtu(deviceId: String): Long
+  suspend fun maxWriteLength(deviceId: String, type: PlatformWriteType): Long
   suspend fun requestMtu(deviceId: String, desired: Long): Long
   suspend fun readRssi(deviceId: String): Long
   suspend fun requestConnectionPriority(deviceId: String, priority: PlatformConnectionPriority)
   suspend fun setPreferredPhy(deviceId: String, tx: List<PlatformPhy>, rx: List<PlatformPhy>, coded: PlatformCodedPhyOption): PlatformPhyInfo
   suspend fun readPhy(deviceId: String): PlatformPhyInfo
-  fun getBondState(deviceId: String): PlatformBondState
+  suspend fun getBondState(deviceId: String): PlatformBondState
   suspend fun createBond(deviceId: String): PlatformBondState
   suspend fun removeBond(deviceId: String)
 
@@ -1672,15 +1812,35 @@ interface BleHostApi {
     fun setUp(binaryMessenger: BinaryMessenger, api: BleHostApi?, messageChannelSuffix: String = "") {
       val separatedMessageChannelSuffix = if (messageChannelSuffix.isNotEmpty()) ".$messageChannelSuffix" else ""
       run {
+        val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.one_ble_connect_platform_interface.BleHostApi.initialize$separatedMessageChannelSuffix", codec)
+        if (api != null) {
+          channel.setMessageHandler { _, reply ->
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                api.initialize()
+                listOf(null)
+              } catch (exception: Throwable) {
+                BleApiPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
+            }
+          }
+        } else {
+          channel.setMessageHandler(null)
+        }
+      }
+      run {
         val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.one_ble_connect_platform_interface.BleHostApi.getAdapterState$separatedMessageChannelSuffix", codec)
         if (api != null) {
           channel.setMessageHandler { _, reply ->
-            val wrapped: List<Any?> = try {
-              listOf(api.getAdapterState())
-            } catch (exception: Throwable) {
-              BleApiPigeonUtils.wrapError(exception)
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                listOf(api.getAdapterState())
+              } catch (exception: Throwable) {
+                BleApiPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
             }
-            reply.reply(wrapped)
           }
         } else {
           channel.setMessageHandler(null)
@@ -1690,12 +1850,14 @@ interface BleHostApi {
         val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.one_ble_connect_platform_interface.BleHostApi.getCapabilities$separatedMessageChannelSuffix", codec)
         if (api != null) {
           channel.setMessageHandler { _, reply ->
-            val wrapped: List<Any?> = try {
-              listOf(api.getCapabilities())
-            } catch (exception: Throwable) {
-              BleApiPigeonUtils.wrapError(exception)
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                listOf(api.getCapabilities())
+              } catch (exception: Throwable) {
+                BleApiPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
             }
-            reply.reply(wrapped)
           }
         } else {
           channel.setMessageHandler(null)
@@ -1708,12 +1870,14 @@ interface BleHostApi {
             val args = message as List<Any?>
             val rolesArg = args[0] as List<PlatformRole>
             val scanForLocationArg = args[1] as Boolean
-            val wrapped: List<Any?> = try {
-              listOf(api.checkPermissions(rolesArg, scanForLocationArg))
-            } catch (exception: Throwable) {
-              BleApiPigeonUtils.wrapError(exception)
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                listOf(api.checkPermissions(rolesArg, scanForLocationArg))
+              } catch (exception: Throwable) {
+                BleApiPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
             }
-            reply.reply(wrapped)
           }
         } else {
           channel.setMessageHandler(null)
@@ -1762,13 +1926,15 @@ interface BleHostApi {
           channel.setMessageHandler { message, reply ->
             val args = message as List<Any?>
             val pageArg = args[0] as PlatformSettingsPage
-            val wrapped: List<Any?> = try {
-              api.openSettings(pageArg)
-              listOf(null)
-            } catch (exception: Throwable) {
-              BleApiPigeonUtils.wrapError(exception)
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                api.openSettings(pageArg)
+                listOf(null)
+              } catch (exception: Throwable) {
+                BleApiPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
             }
-            reply.reply(wrapped)
           }
         } else {
           channel.setMessageHandler(null)
@@ -1780,13 +1946,15 @@ interface BleHostApi {
           channel.setMessageHandler { message, reply ->
             val args = message as List<Any?>
             val levelArg = args[0] as Long
-            val wrapped: List<Any?> = try {
-              api.setNativeLogLevel(levelArg)
-              listOf(null)
-            } catch (exception: Throwable) {
-              BleApiPigeonUtils.wrapError(exception)
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                api.setNativeLogLevel(levelArg)
+                listOf(null)
+              } catch (exception: Throwable) {
+                BleApiPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
             }
-            reply.reply(wrapped)
           }
         } else {
           channel.setMessageHandler(null)
@@ -1797,11 +1965,12 @@ interface BleHostApi {
         if (api != null) {
           channel.setMessageHandler { message, reply ->
             val args = message as List<Any?>
-            val filtersArg = args[0] as List<PlatformScanFilter>
-            val settingsArg = args[1] as PlatformScanSettings
+            val scanIdArg = args[0] as Long
+            val filtersArg = args[1] as List<PlatformScanFilter>
+            val settingsArg = args[2] as PlatformScanSettings
             CoroutineScope(Dispatchers.Main).launch {
               val wrapped: List<Any?> = try {
-                api.startScan(filtersArg, settingsArg)
+                api.startScan(scanIdArg, filtersArg, settingsArg)
                 listOf(null)
               } catch (exception: Throwable) {
                 BleApiPigeonUtils.wrapError(exception)
@@ -1837,12 +2006,14 @@ interface BleHostApi {
           channel.setMessageHandler { message, reply ->
             val args = message as List<Any?>
             val serviceUuidsArg = args[0] as List<String>
-            val wrapped: List<Any?> = try {
-              listOf(api.systemConnectedDevices(serviceUuidsArg))
-            } catch (exception: Throwable) {
-              BleApiPigeonUtils.wrapError(exception)
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                listOf(api.systemConnectedDevices(serviceUuidsArg))
+              } catch (exception: Throwable) {
+                BleApiPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
             }
-            reply.reply(wrapped)
           }
         } else {
           channel.setMessageHandler(null)
@@ -1852,12 +2023,14 @@ interface BleHostApi {
         val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.one_ble_connect_platform_interface.BleHostApi.bondedDevices$separatedMessageChannelSuffix", codec)
         if (api != null) {
           channel.setMessageHandler { _, reply ->
-            val wrapped: List<Any?> = try {
-              listOf(api.bondedDevices())
-            } catch (exception: Throwable) {
-              BleApiPigeonUtils.wrapError(exception)
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                listOf(api.bondedDevices())
+              } catch (exception: Throwable) {
+                BleApiPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
             }
-            reply.reply(wrapped)
           }
         } else {
           channel.setMessageHandler(null)
@@ -1869,12 +2042,14 @@ interface BleHostApi {
           channel.setMessageHandler { message, reply ->
             val args = message as List<Any?>
             val deviceIdsArg = args[0] as List<String>
-            val wrapped: List<Any?> = try {
-              listOf(api.knownDevices(deviceIdsArg))
-            } catch (exception: Throwable) {
-              BleApiPigeonUtils.wrapError(exception)
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                listOf(api.knownDevices(deviceIdsArg))
+              } catch (exception: Throwable) {
+                BleApiPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
             }
-            reply.reply(wrapped)
           }
         } else {
           channel.setMessageHandler(null)
@@ -1887,13 +2062,15 @@ interface BleHostApi {
             val args = message as List<Any?>
             val serviceUuidsArg = args[0] as List<String>
             val deviceIdsArg = args[1] as List<String>
-            val wrapped: List<Any?> = try {
-              api.startSystemConnectionEvents(serviceUuidsArg, deviceIdsArg)
-              listOf(null)
-            } catch (exception: Throwable) {
-              BleApiPigeonUtils.wrapError(exception)
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                api.startSystemConnectionEvents(serviceUuidsArg, deviceIdsArg)
+                listOf(null)
+              } catch (exception: Throwable) {
+                BleApiPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
             }
-            reply.reply(wrapped)
           }
         } else {
           channel.setMessageHandler(null)
@@ -1903,13 +2080,15 @@ interface BleHostApi {
         val channel = BasicMessageChannel<Any?>(binaryMessenger, "dev.flutter.pigeon.one_ble_connect_platform_interface.BleHostApi.stopSystemConnectionEvents$separatedMessageChannelSuffix", codec)
         if (api != null) {
           channel.setMessageHandler { _, reply ->
-            val wrapped: List<Any?> = try {
-              api.stopSystemConnectionEvents()
-              listOf(null)
-            } catch (exception: Throwable) {
-              BleApiPigeonUtils.wrapError(exception)
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                api.stopSystemConnectionEvents()
+                listOf(null)
+              } catch (exception: Throwable) {
+                BleApiPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
             }
-            reply.reply(wrapped)
           }
         } else {
           channel.setMessageHandler(null)
@@ -2148,12 +2327,14 @@ interface BleHostApi {
           channel.setMessageHandler { message, reply ->
             val args = message as List<Any?>
             val deviceIdArg = args[0] as String
-            val wrapped: List<Any?> = try {
-              listOf(api.getMtu(deviceIdArg))
-            } catch (exception: Throwable) {
-              BleApiPigeonUtils.wrapError(exception)
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                listOf(api.getMtu(deviceIdArg))
+              } catch (exception: Throwable) {
+                BleApiPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
             }
-            reply.reply(wrapped)
           }
         } else {
           channel.setMessageHandler(null)
@@ -2166,12 +2347,14 @@ interface BleHostApi {
             val args = message as List<Any?>
             val deviceIdArg = args[0] as String
             val typeArg = args[1] as PlatformWriteType
-            val wrapped: List<Any?> = try {
-              listOf(api.maxWriteLength(deviceIdArg, typeArg))
-            } catch (exception: Throwable) {
-              BleApiPigeonUtils.wrapError(exception)
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                listOf(api.maxWriteLength(deviceIdArg, typeArg))
+              } catch (exception: Throwable) {
+                BleApiPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
             }
-            reply.reply(wrapped)
           }
         } else {
           channel.setMessageHandler(null)
@@ -2284,12 +2467,14 @@ interface BleHostApi {
           channel.setMessageHandler { message, reply ->
             val args = message as List<Any?>
             val deviceIdArg = args[0] as String
-            val wrapped: List<Any?> = try {
-              listOf(api.getBondState(deviceIdArg))
-            } catch (exception: Throwable) {
-              BleApiPigeonUtils.wrapError(exception)
+            CoroutineScope(Dispatchers.Main).launch {
+              val wrapped: List<Any?> = try {
+                listOf(api.getBondState(deviceIdArg))
+              } catch (exception: Throwable) {
+                BleApiPigeonUtils.wrapError(exception)
+              }
+              reply.reply(wrapped)
             }
-            reply.reply(wrapped)
           }
         } else {
           channel.setMessageHandler(null)

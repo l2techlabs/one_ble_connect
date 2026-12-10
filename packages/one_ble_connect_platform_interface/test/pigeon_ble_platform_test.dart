@@ -2,7 +2,8 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:one_ble_connect_platform_interface/one_ble_connect_platform_interface.dart';
 import 'package:one_ble_connect_platform_interface/pigeon_platform.dart';
-import 'package:one_ble_connect_platform_interface/src/pigeon/ble_api.g.dart' show BleHostApi;
+import 'package:one_ble_connect_platform_interface/src/pigeon/ble_api.g.dart'
+    show BleHostApi, pigeonMethodCodec;
 
 /// Records every host call and answers through [respond].
 final class _FakeHost implements BleHostApi {
@@ -45,6 +46,7 @@ void main() {
   test('startScan forwards filters and settings', () async {
     host.respond = (_) => Future<void>.value();
     await platform.startScan(
+      42,
       [
         PlatformScanFilter(serviceUuids: ['0000180d-0000-1000-8000-00805f9b34fb'], name: 'HR'),
       ],
@@ -56,10 +58,11 @@ void main() {
       ),
     );
     final call = host.calls.single;
-    final filters = (call.positionalArguments[0] as List).cast<PlatformScanFilter>();
+    expect(call.positionalArguments[0], 42);
+    final filters = (call.positionalArguments[1] as List).cast<PlatformScanFilter>();
     expect(filters.single.serviceUuids.single, '0000180d-0000-1000-8000-00805f9b34fb');
     expect(filters.single.name, 'HR');
-    expect((call.positionalArguments[1] as PlatformScanSettings).mode, PlatformScanMode.lowLatency);
+    expect((call.positionalArguments[2] as PlatformScanSettings).mode, PlatformScanMode.lowLatency);
   });
 
   test('writeCharacteristic forwards bytes and write type; read returns bytes', () async {
@@ -112,6 +115,8 @@ void main() {
           code: PlatformErrorCode.gattError,
           nativeCode: 5,
           nativeName: 'GATT_INSUFFICIENT_AUTHENTICATION',
+          nativeDomain: 'gatt',
+          permissions: ['BLUETOOTH_CONNECT'],
         ),
       ];
       final decoded = codec.decodeMessage(codec.encodeMessage(envelope)) as List<Object?>;
@@ -120,8 +125,16 @@ void main() {
       expect(details.code, PlatformErrorCode.gattError);
       expect(details.nativeCode, 5);
       expect(details.nativeName, 'GATT_INSUFFICIENT_AUTHENTICATION');
+      expect(details.nativeDomain, 'gatt');
+      expect(details.permissions, ['BLUETOOTH_CONNECT']);
     },
   );
+
+  test('initialize is forwarded (B-LC-3 reset on a new isolate)', () async {
+    host.respond = (_) => Future<void>.value();
+    await platform.initialize();
+    expect(host.calls.single.memberName, #initialize);
+  });
 
   test(
     'without a native implementation a call fails with a PlatformException, not a crash',
@@ -129,4 +142,63 @@ void main() {
       await expectLater(PigeonBlePlatform().getAdapterState(), throwsA(isA<PlatformException>()));
     },
   );
+
+  group('event streams', () {
+    const channel = EventChannel(
+      'dev.flutter.pigeon.one_ble_connect_platform_interface.BleEventApi.adapterStates',
+      pigeonMethodCodec,
+    );
+    late int listens;
+    late int cancels;
+    late MockStreamHandlerEventSink sink;
+
+    setUp(() {
+      listens = 0;
+      cancels = 0;
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockStreamHandler(
+        channel,
+        MockStreamHandler.inline(
+          onListen: (arguments, events) {
+            listens++;
+            sink = events;
+          },
+          onCancel: (arguments) => cancels++,
+        ),
+      );
+    });
+    tearDown(
+      () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockStreamHandler(
+        channel,
+        null,
+      ),
+    );
+
+    test('the same stream instance is returned every time', () {
+      expect(identical(platform.adapterStates, platform.adapterStates), isTrue);
+    });
+
+    test('two listeners share one native subscription; cancelling one keeps the other', () async {
+      final a = <PlatformAdapterState>[];
+      final b = <PlatformAdapterState>[];
+      final subA = platform.adapterStates.listen(a.add);
+      final subB = platform.adapterStates.listen(b.add);
+      await pumpEventQueue();
+      expect(listens, 1);
+
+      sink.success(PlatformAdapterState.poweredOn);
+      await pumpEventQueue();
+      expect(a, [PlatformAdapterState.poweredOn]);
+      expect(b, [PlatformAdapterState.poweredOn]);
+
+      await subA.cancel();
+      sink.success(PlatformAdapterState.poweredOff);
+      await pumpEventQueue();
+      expect(cancels, 0);
+      expect(b, [PlatformAdapterState.poweredOn, PlatformAdapterState.poweredOff]);
+
+      await subB.cancel();
+      await pumpEventQueue();
+      expect(cancels, 1);
+    });
+  });
 }

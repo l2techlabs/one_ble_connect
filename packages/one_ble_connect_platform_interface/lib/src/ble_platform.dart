@@ -1,4 +1,4 @@
-// Generated from the Pigeon host API by the T-201a script; keep in sync with pigeons/ble_api.dart.
+// Hand-maintained mirror of the Pigeon host API; test/bridge_sync_test.dart fails on drift.
 import 'dart:typed_data';
 
 import 'package:plugin_platform_interface/plugin_platform_interface.dart';
@@ -25,6 +25,9 @@ abstract class BlePlatform extends PlatformInterface {
     PlatformInterface.verify(instance, _token);
     _instance = instance;
   }
+
+  /// Native `initialize`. See pigeons/ble_api.dart.
+  Future<void> initialize() async => throw UnimplementedError('initialize');
 
   /// Native `getAdapterState`. See pigeons/ble_api.dart.
   Future<PlatformAdapterState> getAdapterState() async =>
@@ -57,8 +60,11 @@ abstract class BlePlatform extends PlatformInterface {
   Future<void> setNativeLogLevel(int level) async => throw UnimplementedError('setNativeLogLevel');
 
   /// Native `startScan`. See pigeons/ble_api.dart.
-  Future<void> startScan(List<PlatformScanFilter> filters, PlatformScanSettings settings) async =>
-      throw UnimplementedError('startScan');
+  Future<void> startScan(
+    int scanId,
+    List<PlatformScanFilter> filters,
+    PlatformScanSettings settings,
+  ) async => throw UnimplementedError('startScan');
 
   /// Native `stopScan`. See pigeons/ble_api.dart.
   Future<void> stopScan() async => throw UnimplementedError('stopScan');
@@ -176,24 +182,24 @@ abstract class BlePlatform extends PlatformInterface {
   /// Native `removeBond`. See pigeons/ble_api.dart.
   Future<void> removeBond(String deviceId) async => throw UnimplementedError('removeBond');
 
-  /// Native event stream `adapterStates`.
+  /// Native event stream `adapterStates`. Broadcast; one native subscription shared by all listeners.
   Stream<PlatformAdapterState> get adapterStates => throw UnimplementedError('adapterStates');
 
-  /// Native event stream `scanEvents`.
+  /// Native event stream `scanEvents`. Broadcast; one native subscription shared by all listeners.
   Stream<PlatformScanEvent> get scanEvents => throw UnimplementedError('scanEvents');
 
-  /// Native event stream `connectionEvents`.
+  /// Native event stream `connectionEvents`. Broadcast; one native subscription shared by all listeners.
   Stream<PlatformConnectionEvent> get connectionEvents =>
       throw UnimplementedError('connectionEvents');
 
-  /// Native event stream `gattEvents`.
+  /// Native event stream `gattEvents`. Broadcast; one native subscription shared by all listeners.
   Stream<PlatformGattEvent> get gattEvents => throw UnimplementedError('gattEvents');
 
-  /// Native event stream `systemConnectionEvents`.
+  /// Native event stream `systemConnectionEvents`. Broadcast; one native subscription shared by all listeners.
   Stream<PlatformSystemConnectionEvent> get systemConnectionEvents =>
       throw UnimplementedError('systemConnectionEvents');
 
-  /// Native event stream `nativeLogs`.
+  /// Native event stream `nativeLogs`. Broadcast; one native subscription shared by all listeners.
   Stream<PlatformLogRecord> get nativeLogs => throw UnimplementedError('nativeLogs');
 }
 

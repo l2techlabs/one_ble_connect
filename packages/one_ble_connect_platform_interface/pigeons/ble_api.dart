@@ -45,8 +45,23 @@ enum PlatformErrorCode {
 }
 
 class PlatformErrorDetails {
-  PlatformErrorDetails({required this.code, this.nativeCode, this.nativeName});
+  PlatformErrorDetails({
+    required this.code,
+    this.nativeCode,
+    this.nativeName,
+    this.nativeDomain,
+    this.permissions,
+  });
   PlatformErrorCode code;
+
+  /// Namespace of [nativeCode]: Android "gatt" (BluetoothGatt status), "scan" (SCAN_FAILED_*),
+  /// "advertise" (ADVERTISE_FAILED_*), "status" (BluetoothStatusCodes), "bond", "exception";
+  /// iOS "CBErrorDomain", "CBATTErrorDomain", "NSError". Codes overlap across domains.
+  String? nativeDomain;
+
+  /// For permissionDenied: the missing permissions by native name, or "LOCATION_SERVICES"
+  /// (behavior.md B-AD-6).
+  List<String>? permissions;
 
   /// Raw platform status (Android status / error int, CoreBluetooth CBError / CBATTError code).
   int? nativeCode;
@@ -104,14 +119,69 @@ class PlatformPermissionStatus {
 
 enum PlatformSettingsPage { bluetooth, app, location }
 
-/// Capabilities as name → value. Values are bool or int (null = platform does not report it).
-/// Names are the BleCapabilities field names in docs/spec/api.md §2.1.
+/// What this device and OS can do (api.md §2.1). Null = the platform does not report it.
+/// Peripheral-role fields are added in T-201b, L2CAP/background/accessory fields in T-201c.
 class PlatformCapabilities {
-  PlatformCapabilities({required this.values, required this.osVersion});
-  Map<String, Object?> values;
+  PlatformCapabilities({
+    required this.osVersion,
+    required this.central,
+    required this.peripheral,
+    required this.requestEnable,
+    required this.scan,
+    required this.scanModeHonoured,
+    required this.scanFilterAddress,
+    required this.extendedAdvertisingScan,
+    required this.codedPhyScan,
+    required this.legacyOnlyScan,
+    required this.rawAdvertisementBytes,
+    required this.foregroundScanPausesInBackground,
+    required this.systemAutoReconnect,
+    required this.connectionPriority,
+    required this.phy2M,
+    required this.phyCoded,
+    required this.mtuRequest,
+    required this.connectionRssi,
+    required this.reliableWrite,
+    required this.servicesChangedEvent,
+    required this.subscribeModeChoice,
+    required this.bond,
+    required this.removeBond,
+    required this.bondedDeviceList,
+    required this.bondStateKnown,
+    required this.systemConnectedDevices,
+    required this.systemConnectionEvents,
+    this.maxConnections,
+  });
 
   /// "android 34" / "ios 18.2" — for logs and conformance capability profiles.
   String osVersion;
+  bool central;
+  bool peripheral;
+  bool requestEnable;
+  bool scan;
+  bool scanModeHonoured;
+  bool scanFilterAddress;
+  bool extendedAdvertisingScan;
+  bool codedPhyScan;
+  bool legacyOnlyScan;
+  bool rawAdvertisementBytes;
+  bool foregroundScanPausesInBackground;
+  int? maxConnections;
+  bool systemAutoReconnect;
+  bool connectionPriority;
+  bool phy2M;
+  bool phyCoded;
+  bool mtuRequest;
+  bool connectionRssi;
+  bool reliableWrite;
+  bool servicesChangedEvent;
+  bool subscribeModeChoice;
+  bool bond;
+  bool removeBond;
+  bool bondedDeviceList;
+  bool bondStateKnown;
+  bool systemConnectedDevices;
+  bool systemConnectionEvents;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -197,7 +267,10 @@ class PlatformScanResult {
 
 /// A scan stream event: a result, or the scan ended with an error (B-SC-6).
 class PlatformScanEvent {
-  PlatformScanEvent({this.result, this.error});
+  PlatformScanEvent({required this.scanId, this.result, this.error});
+
+  /// The id given to startScan; events of an earlier scan are ignored by the core.
+  int scanId;
   PlatformScanResult? result;
   PlatformErrorDetails? error;
 }
@@ -237,8 +310,11 @@ class PlatformSystemConnectionEvent {
 }
 
 // ---------------------------------------------------------------------------------------------
-// GATT database. Handles are native, per connection and per discovery: Android instance ids,
-// iOS indices assigned by the plugin. The core maps logical handles onto them (api.md §4.1).
+// GATT database. Handles are assigned by the native plugin on both platforms: one monotonic counter
+// per connection, never reused while the connection lives, so a handle from an earlier discovery
+// fails with notFound instead of reaching a new attribute. (Android descriptors have no public
+// instance id and characteristic instance ids are not documented as unique across services, so
+// OS ids are not used.) The core maps logical handles onto them (api.md §4.1).
 // ---------------------------------------------------------------------------------------------
 
 class PlatformDescriptor {
@@ -324,37 +400,57 @@ class PlatformLogRecord {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Host API (Dart → native).
+// Host API (Dart → native). Every method is @async so native can answer from its own serial queue
+// (CoreBluetooth / binder callbacks) without blocking the platform main thread.
 // ---------------------------------------------------------------------------------------------
 
 @HostApi()
 abstract class BleHostApi {
+  /// Called first by every new Dart isolate (also after hot restart). Native closes every scan,
+  /// connection, pending connect and subscription it opened before, then completes (B-LC-3).
+  @async
+  void initialize();
+
   // Adapter and permissions.
+  @async
   PlatformAdapterState getAdapterState();
+  @async
   PlatformCapabilities getCapabilities();
+  @async
   PlatformPermissionStatus checkPermissions(List<PlatformRole> roles, bool scanForLocation);
   @async
   PlatformPermissionStatus requestPermissions(List<PlatformRole> roles, bool scanForLocation);
   @async
   bool requestEnable();
+  @async
   void openSettings(PlatformSettingsPage page);
+  @async
   void setNativeLogLevel(int level);
 
   // Scanning. Results arrive on the scanEvents stream.
+  /// Completes when the OS accepted the start request. Later failures (e.g. Android onScanFailed)
+  /// arrive as a PlatformScanEvent with [scanId] and an error.
   @async
-  void startScan(List<PlatformScanFilter> filters, PlatformScanSettings settings);
+  void startScan(int scanId, List<PlatformScanFilter> filters, PlatformScanSettings settings);
   @async
   void stopScan();
 
   // System devices.
+  @async
   List<PlatformDevice> systemConnectedDevices(List<String> serviceUuids);
+  @async
   List<PlatformDevice> bondedDevices();
+  @async
   List<PlatformDevice> knownDevices(List<String> deviceIds);
+  @async
   void startSystemConnectionEvents(List<String> serviceUuids, List<String> deviceIds);
+  @async
   void stopSystemConnectionEvents();
 
-  // Connections. connect completes when the link is up; state changes also arrive on
-  // connectionEvents. cancelConnect/disconnect are idempotent.
+  // Connections. connect completes when the link is up. disconnect(id) while a connect(id) is pending
+  // cancels the attempt: connect then fails with PlatformErrorCode.cancelled. disconnect is
+  // idempotent. connectionEvents reports every state change, including `disconnected` after a failed
+  // or cancelled connect (the core de-duplicates against the connect result).
   @async
   void connect(String deviceId, PlatformConnectOptions options);
   @async
@@ -363,6 +459,10 @@ abstract class BleHostApi {
   // GATT client. One call at a time per device (the core queues).
   @async
   List<PlatformService> discoverServices(String deviceId);
+
+  /// iOS: a read and a notification share one OS callback (behavior.md B-GR-2). A value that
+  /// completes a pending read on a notifying characteristic is also emitted as a notification.
+  /// Native sends replies and events from one serial queue so their order is kept.
   @async
   Uint8List readCharacteristic(String deviceId, int characteristicHandle);
 
@@ -390,7 +490,9 @@ abstract class BleHostApi {
   void abortReliableWrite(String deviceId);
 
   // Link.
+  @async
   int getMtu(String deviceId);
+  @async
   int maxWriteLength(String deviceId, PlatformWriteType type);
   @async
   int requestMtu(String deviceId, int desired);
@@ -409,6 +511,7 @@ abstract class BleHostApi {
   PlatformPhyInfo readPhy(String deviceId);
 
   // Security.
+  @async
   PlatformBondState getBondState(String deviceId);
   @async
   PlatformBondState createBond(String deviceId);
