@@ -58,6 +58,8 @@ builds them into the peer; PLAN.md is not changed here):
    `peripheral.iosBatch`), write without response; subscribe and record notifications/indications
    (with confirmation); pair (just works); L2CAP client to a published PSM; connect/disconnect on
    command (for `peripheral.centralConnections`).
+8. Subscribe-mode characteristics: one supporting **both notify and indicate** and one
+   **indicate-only** (for `gatt.subscribe.mode` and `gatt.subscribe.iosExplicitIndicate`).
 
 **Capability-gated scenarios** (marked ⚑ with the capability). The bench and CI config record the
 expected value of that capability for every target device. A scenario may skip only when the
@@ -180,7 +182,7 @@ Checked by the harness around **every** scenario on every target, not by one sce
 ## gatt
 | Id | Scenario | Rules | Targets | Phase |
 |---|---|---|---|---|
-| gatt.discover.full | database matches the peer: included service, descriptors, and the two same-UUID characteristics with `index` 0 and 1; `service(uuid, index: 1)` finds the second same-UUID service where present, a missing uuid/index → `null`; `characteristic(service:, id:)` for a missing one → `BleGattNotFound` | B-GD-1, B-GD-2 | F E P | 2 · 4 |
+| gatt.discover.full | database matches the peer: included service, descriptors, and the two same-UUID characteristics with `index` 0 and 1; `service(uuid, index: 1)` finds a second same-UUID service (F only: the peer has none), a missing uuid/index → `null`; `characteristic(service:, id:)` for a missing one → `BleGattNotFound` | B-GD-1, B-GD-2 | F E P | 2 · 4 |
 | gatt.discover.concurrent | two discover() share one | B-GD-1 | F | 2 |
 | gatt.handle.stale | handle after close → `BleGattNotFound` | B-GD-2 | F E | 2 · 4 |
 | gatt.servicesChanged | control point changes services → event, stale ops fail, rediscover works | B-GD-3 | F E P | 2 · 5 |
@@ -238,7 +240,7 @@ Checked by the harness around **every** scenario on every target, not by one sce
 | l2cap.publish | `publishL2cap` → PSM; virtual central connects; `close()` of the server closes its channels | B-L2-2 | F | 2 |
 | l2cap.publish.device | phone publishes, peer connects, echo 1 MiB in order | B-L2-1 | P PP | 6 |
 
-E is a stretch target for L2CAP (netsim support unconfirmed); P is required.
+L2CAP has no E target yet (E* stretch once netsim CoC support is confirmed); P is required.
 
 ## peripheral
 | Id | Scenario | Rules | Targets | Phase |

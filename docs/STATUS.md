@@ -2,17 +2,20 @@
 
 > Read first, update last. Updated after **every merged task**.
 
-**Stage:** 1 (Android + iOS) · **Phase:** 1 — Specs · **Last updated:** 2026-12-10
-**Next action:** finish reviews of the Phase 1 spec PRs (#10 → #11 → #12, stacked), then stop at gate G1.
-Merged so far: #1 T-002, #2 T-003, #3 T-004, #5 T-008, #7 T-101, #8 T-102, #9 T-004 follow-up.
+**Stage:** 1 (Android + iOS) · **Phase:** 1 — Specs (Phase 0 done except T-007, blocked on dongle) · **Last updated:** 2026-12-10
+**Next action:** Gate G1 — maintainer reviews the API (docs/spec/api.md), behaviour (behavior.md), conformance list and the decisions (api.md §13 D-1..D-24, conformance.md "Questions for G1"). Phase 2 starts after approval.
+`main` is protected: both `verify` checks required.
 
-| PR | Task | Base | State |
-|---|---|---|---|
-| #4 | T-006 spike b | main | open, CI green |
-| #6 | T-005 spike a | main | open (Android pass, iOS blocked), CI green with one cancelled run |
-| #10 | T-103 API spec + behaviour | main | open, in review, CI green |
-| #11 | T-105 conformance + board | t-103-api-spec | open, review round 2 fixes applied, CI green |
-| #12 | T-106 task breakdown | t-105-conformance | open, CI green |
+| PR | Task | State |
+|---|---|---|
+| #1 #2 #3 #9 | T-002, T-003, T-004 | merged |
+| #4 | T-006 spike b | merged |
+| #5 | T-008 ADRs | merged |
+| #6 | T-005 spike a | merged |
+| #7 #8 | T-101, T-102 studies | merged |
+| #10 | T-103 API + behaviour spec (draft for G1) | merged |
+| #11 | T-105 conformance list | merging |
+| #12 | T-106 task breakdown (105 tasks) | merging |
 
 ## Phase 0 tasks
 
@@ -22,10 +25,10 @@ Merged so far: #1 T-002, #2 T-003, #3 T-004, #5 T-008, #7 T-101, #8 T-102, #9 T-
 | T-002 | Workspace skeleton + tool/verify | done | `tool/verify --skip-ios` green 2026-12-10; iOS build not run locally (no iOS platform in Xcode). |
 | T-003 | CI | merged into #1; branch protection pending | Green on ubuntu + macos-15 incl. iOS no-codesign build (48429790893, 48431806579). |
 | T-004 | Test-bench Python env | in review (#3) | `tool/bench-setup` → bumble 0.0.236 on Python 3.13.18. |
-| T-005 | Spike a: native round trip | in review (#6) | Android emulator 4/4 pass; iOS simulator run in CI (spike-a) pending. |
-| T-006 | Spike b: Bumble ↔ emulator | in review (#4) | Local pass and CI pass on a GitHub-hosted emulator (read 0b1e5a1e via netsim). |
+| T-005 | Spike a: native round trip | done (#6) | Android emulator 4/4 pass; iOS simulator run in CI (spike-a) pending. |
+| T-006 | Spike b: Bumble ↔ emulator | done (#4) | Local pass and CI pass on a GitHub-hosted emulator (read 0b1e5a1e via netsim). |
 | T-007 | Spike c: Bumble dongle ↔ phone | blocked | No USB Bluetooth dongle connected. |
-| T-008 | Baseline ADRs | in review (#5) | ADR-0002..0005. |
+| T-008 | Baseline ADRs | done (#5) | ADR-0002..0005. |
 
 ## Blocked / needed from the maintainer
 
