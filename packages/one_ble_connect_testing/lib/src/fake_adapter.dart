@@ -186,7 +186,12 @@ mixin _AdapterScan on _FakeState {
     ]);
     _stopScan();
     _recentScanStarts++;
-    _timer(const Duration(seconds: 30), () => _recentScanStarts--);
+    late final Timer window;
+    window = _timer(const Duration(seconds: 30), () {
+      _recentScanStarts--;
+      _throttleWindows.remove(window);
+    });
+    _throttleWindows.add(window);
     final throttled = profile.nativeScanThrottle != FakeScanThrottle.none && _recentScanStarts > 5;
     _scanId = scanId;
     _scanFilters = filters;

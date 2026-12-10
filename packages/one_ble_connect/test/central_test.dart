@@ -4,7 +4,6 @@
 // (B-SC-8, B-ER-2), what is sent natively (B-SC-3), result mapping, filter argument checks and
 // resetCore.
 import 'dart:async';
-import 'dart:typed_data';
 
 import 'package:fake_async/fake_async.dart';
 import 'package:flutter/services.dart';
@@ -173,6 +172,8 @@ void main() {
     final results = <ScanResult>[];
     final errors = <Object>[];
     var closed = false;
+    // Cancelled by each test.
+    // ignore: cancel_subscriptions
     final sub = s.listen(results.add, onError: errors.add, onDone: () => closed = true);
     return (results: results, errors: errors, closed: () => closed, sub: sub);
   }
@@ -323,7 +324,7 @@ void main() {
         'scanFilterAddress',
         () => central.scan(filters: const [ScanFilter(address: 'AA:BB:CC:DD:EE:FF')]),
       ),
-      'scan': ('scan', () => central.scan()),
+      'scan': ('scan', central.scan),
     };
     cases.forEach((what, c) {
       test(what, () async {
@@ -510,6 +511,17 @@ void main() {
     await pumpEventQueue();
     expect(again.errors, isEmpty);
     await again.sub.cancel();
+  });
+
+  test('an error on the scan event channel is a BleException, then close (B-ER-1)', () async {
+    final s = listen(central.scan());
+    await pumpEventQueue();
+    platform.events.addError(PlatformException(code: 'channel-error'));
+    await pumpEventQueue();
+    expect(s.errors, [isA<BleUnknownError>()]);
+    expect(s.closed(), isTrue);
+    expect(platform.calls, contains('stopScan'), reason: 'the native scan may still run');
+    expect(await central.isScanning.first, isFalse);
   });
 
   test('resetCore drops a running scan: isScanning false, a new scan can start', () async {

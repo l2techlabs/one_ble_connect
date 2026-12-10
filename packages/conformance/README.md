@@ -27,9 +27,11 @@ T-303 / T-304.
   the failure wording. **The harness sees escaped errors only.** An error the scenario catches, it
   must assert by type itself (`await expectLater(f, throwsA(isA<BleTimeout>()))`); catching an
   error without asserting its type is a review reject.
-- **harness.cleanup** — on F: no peripheral still connected and no pending timer after the body
-  (a running scan reports on a timer). Public `isScanning`, open sessions and advertising join
-  when the core has them.
+- **harness.cleanup** — on every target, checked by the runner through the public API right
+  after the body (also when it threw): `isScanning` last value `false`. On F the target adds: no
+  peripheral still connected and no pending timer (a running scan reports on a timer); the fake's
+  native scan-throttle windows (30 s per scan start) do not count. Open sessions and advertising
+  join the runner's checks when the core has them (T-206a, T-215b).
 - **⚑ capability gate** — a scenario with `capabilities: [...]` runs when the target's recorded
   expectation is `true`, is skipped when it is `false`, and fails when the device reports a
   different value, no expectation is recorded or the name is not an api.md §2.1 capability. On F

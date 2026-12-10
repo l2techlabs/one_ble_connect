@@ -3,14 +3,18 @@ import 'dart:async';
 import 'package:conformance/conformance.dart';
 import 'package:fake_async/fake_async.dart';
 import 'package:one_ble_connect_testing/one_ble_connect_testing.dart';
+// The fake's scan-throttle windows, for the pending-timer check (not exported by the package).
+// ignore: implementation_imports
+import 'package:one_ble_connect_testing/src/fake.dart' show scanThrottleTimers;
 
 /// The F target (conformance.md "F fixture"): a fresh [FakeBle] with the conformance peer, on
 /// fake time. Lives under test/ because fake_async is a dev dependency.
 ///
-/// harness.cleanup on F checks what F can see today: no peripheral still connected (open
-/// sessions) and no pending timer (a running scan reports on a timer, as do scripted latencies,
-/// delays and core timeouts). Running scan, advertising and `isScanning` through the public API
-/// join when the core has them (BleCentral, BlePeripheral).
+/// harness.cleanup on F adds what only F can see to the runner's public-API checks (`isScanning`,
+/// runner.dart): no peripheral still connected (open sessions) and no pending timer (a running
+/// scan reports on a timer, as do scripted latencies, delays and core timeouts). The fake's native
+/// scan-throttle windows (one 30 s timer per scan start, the OS's memory of recent starts) are
+/// not counted.
 final class FTarget implements ConformanceTarget {
   /// F with [profile] (default android34). [expectedCapabilities] replaces the recorded
   /// expectations, which on F are the profile's own values.
@@ -97,11 +101,13 @@ final class FTarget implements ConformanceTarget {
       async.elapse(at > async.elapsed ? at - async.elapsed : Duration.zero);
     }
     async.flushMicrotasks();
+    final windows = scanThrottleTimers(fake);
     final cleanup = [
       for (final p in fake.peripherals)
         if (p.connected) 'session to ${p.id.value} still open',
       for (final t in async.pendingTimers)
-        'timer still pending (duration ${t.duration}, periodic: ${t.isPeriodic})',
+        if (!windows.contains(t))
+          'timer still pending (duration ${t.duration}, periodic: ${t.isPeriodic})',
     ];
     async.run((_) => FakeBle.uninstall());
     async.flushMicrotasks();
