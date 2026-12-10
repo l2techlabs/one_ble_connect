@@ -1564,10 +1564,8 @@ class BleHostApi {
 
   /// Called first by every new Dart isolate (also after hot restart). Native closes every scan,
   /// connection, pending connect and subscription it opened before, then completes (B-LC-3).
-  /// iOS: if Bluetooth is already authorized (`CBManager.authorization == .allowedAlways`), native
-  /// creates the central manager here (no prompt is possible), so adapter state is known on every
-  /// later launch; if authorization is `notDetermined`, it creates nothing (B-LC-2) — the manager is
-  /// created by `requestPermissions`.
+  /// Creates no OS Bluetooth manager (B-LC-2); on iOS the manager is created by
+  /// `requestPermissions`, which the core calls when it needs the radio state and it is unknown.
   Future<void> initialize() async {
     final pigeonVar_channelName =
         'dev.flutter.pigeon.one_ble_connect_platform_interface.BleHostApi.initialize$pigeonVar_messageChannelSuffix';

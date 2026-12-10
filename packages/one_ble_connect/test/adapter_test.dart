@@ -27,6 +27,9 @@ final class _Platform extends BlePlatform {
   /// What checkPermissions / requestPermissions answer; null = everything granted.
   PlatformPermissionStatus? permissions;
 
+  /// Runs inside requestPermissions (e.g. "the manager now exists, state becomes known").
+  void Function()? onRequest;
+
   /// Thrown by the next checkPermissions.
   Object? checkError;
 
@@ -74,6 +77,7 @@ final class _Platform extends BlePlatform {
     bool scanForLocation,
   ) async {
     calls.add('requestPermissions');
+    onRequest?.call();
     return permissions ?? PlatformPermissionStatus(overall: PlatformReadiness.ready, details: {});
   }
 
@@ -316,6 +320,44 @@ void main() {
         async.flushMicrotasks();
         expect(passed, isTrue);
       });
+    });
+  });
+
+  group('unknown state: the core asks once so the manager exists (iOS relaunch, B-LC-2)', () {
+    void managerOnRequest() {
+      platform.state = PlatformAdapterState.unknown;
+      platform.onRequest = () {
+        platform.state = PlatformAdapterState.poweredOn;
+        scheduleMicrotask(() => platform.states.add(PlatformAdapterState.poweredOn));
+      };
+    }
+
+    test('prepare() requests when checks pass but the state is unknown, then reports ready', () {
+      fakeAsync((async) {
+        managerOnRequest();
+        BleReadiness? result;
+        unawaited(BleAdapter.instance.prepare().then((r) => result = r));
+        async.flushMicrotasks();
+        expect(result, BleReadiness.ready);
+        expect(platform.calls.where((c) => c == 'requestPermissions'), hasLength(1));
+      });
+    });
+
+    test('requireRadio() requests once when the state is unknown', () {
+      fakeAsync((async) {
+        managerOnRequest();
+        var done = false;
+        unawaited(requireRadio().then((_) => done = true));
+        async.flushMicrotasks();
+        expect(done, isTrue);
+        expect(platform.calls.where((c) => c == 'requestPermissions'), hasLength(1));
+      });
+    });
+
+    test('no request when the state is already known', () async {
+      expect(await BleAdapter.instance.prepare(), BleReadiness.ready);
+      await requireRadio();
+      expect(platform.calls, isNot(contains('requestPermissions')));
     });
   });
 

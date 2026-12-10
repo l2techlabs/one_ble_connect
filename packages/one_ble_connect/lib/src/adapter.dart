@@ -393,8 +393,14 @@ final class _AdapterCore {
     }
   }
 
-  /// While the state is `unknown`, waits up to 2 s for a definite one (B-AD-2).
+  /// While the state is `unknown`, asks for Bluetooth once (central role) and then waits up to 2 s
+  /// for a definite state (B-AD-2). On iOS the state only exists once a manager exists; asking is the
+  /// first use that creates it (B-LC-2, ios.md §2.1) — it prompts only if the app never asked
+  /// before. Android with permissions granted shows nothing.
   Future<void> knownState() async {
+    if (state == AdapterState.unknown) {
+      await permissions(const {BleRole.central}, scanForLocation, request: true);
+    }
     if (state == AdapterState.unknown) {
       final known = Completer<void>();
       final sub = changes.stream.listen((s) {
