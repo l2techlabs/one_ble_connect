@@ -207,7 +207,9 @@ void main() {
       });
     });
 
-    test('a native timeout error is not fatal: native has nothing pending', () {
+    // B-Q-2: whoever noticed the timeout, the late reply may still arrive on the link, so a native
+    // timeout of a fatal-timeout operation is fatal too. `after` is zero: native's bound is unknown.
+    test('a native timeout error on a fatal-timeout op is fatal too (B-Q-2)', () {
       timed((async) {
         final a = _Outcome(
           q.run<int>(
@@ -217,9 +219,35 @@ void main() {
           ),
         );
         final b = _Outcome(q.run('b', call('b', 2), timeoutOperation: _read));
-        async.elapse(Duration.zero); // call() completes on a zero timer
+        async.elapse(Duration.zero);
+        expect(
+          a.error,
+          isA<BleTimeout>()
+              .having((e) => e.operation, 'op', _read)
+              .having((e) => e.after, 'after (unknown)', Duration.zero),
+        );
+        expect(fatal, [same(a.error)]);
+        expect(log, isEmpty, reason: 'b is not sent');
+        q.end(const BleDisconnected(id: _id));
+        async.flushMicrotasks();
+        expect(b.error, isA<BleDisconnected>());
+      });
+    });
+
+    test('a native timeout error on a non-fatal op fails only that call', () {
+      timed((async) {
+        final a = _Outcome(
+          q.run<int>(
+            'requestMtu',
+            () => Future.error(_error(PlatformErrorCode.timeout)),
+            timeoutOperation: BleTimeoutOperation.mtu,
+            fatalTimeout: false,
+          ),
+        );
+        final b = _Outcome(q.run('b', call('b', 2), timeoutOperation: _read));
+        async.elapse(Duration.zero);
         expect(a.error, isA<BleTimeout>());
-        expect(b.value, 2);
+        expect(b.value, 2, reason: 'native answered: nothing is pending');
         expect(fatal, isEmpty);
       });
     });
