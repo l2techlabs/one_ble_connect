@@ -1,7 +1,15 @@
 /// Platform interface for the one_ble_connect plugin.
 ///
-/// Platform packages extend `OneBleConnectPlatform`. Apps use the
-/// `one_ble_connect` package instead of this one.
+/// Platform packages extend `BlePlatform`. Apps use the `one_ble_connect` package instead.
 library;
 
-export 'src/one_ble_connect_platform.dart';
+export 'src/ble_platform.dart';
+export 'src/pigeon/ble_api.g.dart'
+    hide
+        BleHostApi,
+        adapterStates,
+        scanEvents,
+        connectionEvents,
+        gattEvents,
+        systemConnectionEvents,
+        nativeLogs;

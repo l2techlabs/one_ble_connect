@@ -10,27 +10,9 @@ import Foundation
   import FlutterMacOS
 #endif
 
-/// iOS (later macOS) entry point of one_ble_connect. Phase 0 placeholder.
+/// iOS (later macOS) entry point of one_ble_connect. The bridge (BleApi.g.swift) is generated in
+/// T-201a; the native implementation is registered here from Phase 4 (T-402 on). Until then Dart
+/// calls fail with a channel error, which the core maps to a BleException.
 public final class OneBleConnectPlugin: NSObject, FlutterPlugin {
-  public static func register(with registrar: FlutterPluginRegistrar) {
-    #if os(iOS)
-      let messenger = registrar.messenger()
-    #else
-      let messenger = registrar.messenger
-    #endif
-    OneBleConnectHostApiSetup.setUp(binaryMessenger: messenger, api: HostApiImpl())
-  }
-}
-
-/// Host API implementation.
-final class HostApiImpl: OneBleConnectHostApi {
-  func hostPlatformVersion() throws -> String {
-    let v = ProcessInfo.processInfo.operatingSystemVersion
-    #if os(iOS)
-      let name = "iOS"
-    #else
-      let name = "macOS"
-    #endif
-    return "\(name) \(v.majorVersion).\(v.minorVersion).\(v.patchVersion)"
-  }
+  public static func register(with registrar: FlutterPluginRegistrar) {}
 }

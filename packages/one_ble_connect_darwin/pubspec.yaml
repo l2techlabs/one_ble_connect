@@ -23,10 +23,8 @@ flutter:
 dependencies:
   flutter:
     sdk: flutter
-  meta: ^1.16.0
   one_ble_connect_platform_interface: 1.0.0-alpha.0
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
-  pigeon: ^30.0.4

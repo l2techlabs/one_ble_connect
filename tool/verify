@@ -31,7 +31,7 @@ dart format --output=none --set-exit-if-changed packages tool
 
 step "codegen up to date"
 list_generated() {
-  find packages -path '*/build' -prune -o \( -name 'messages.g.dart' -o -name 'Messages.g.kt' -o -name 'Messages.g.swift' \) -print | sort
+  find packages -path '*/build' -prune -o \( -name 'ble_api.g.dart' -o -name 'BleApi.g.kt' -o -name 'BleApi.g.swift' \) -print | sort
 }
 BEFORE="$(list_generated)"
 SNAP="$(mktemp -d)"
