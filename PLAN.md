@@ -1,8 +1,8 @@
 # one_ble_connect — Master Plan
 
 > **Status:** Phase 0 in progress — names confirmed free, repo created (see docs/STATUS.md)
-> **Next action:** T-003 CI on GitHub Actions
-> **Last updated:** 2026-12-10 — §4 step 6: merge without per-PR human sign-off; manual device checks batched at gates
+> **Next action:** merge the Phase 0 PR stack; Phase 1 capability studies in review (see docs/STATUS.md)
+> **Last updated:** 2026-12-10 — §4 step 6: implement without real devices; emulator/simulator per PR, real phones batched before gates
 
 A free, complete Bluetooth Low Energy (BLE) plugin for Flutter, with central and peripheral roles.
 Android and iOS come first. macOS, Web, Windows and Linux follow once mobile is stable.
@@ -211,7 +211,7 @@ one_ble_connect/                          repo root (Dart pub workspace)
 3. AI implements until `tool/verify` passes.
 4. AI updates docs, example app, CHANGELOG and `STATUS.md`.
 5. A **fresh** AI session reviews the pull request against the spec and the rules.
-6. Merge when CI is green, the fresh review is clean and, for native changes, the automated tests have passed on a real phone. Manual device checks are collected in `docs/STATUS.md` and you run them in one batch at each pre-release gate (G2/G3).
+6. Merge when CI is green, the fresh review is clean and, for native changes, the automated tests have passed on the Android emulator (with the Bumble peer where BLE is involved) and the iOS code is at least built and unit-tested (the iOS simulator has no Bluetooth). Real-phone runs and manual device checks are collected in `docs/STATUS.md` and run in one batch before each pre-release gate (G2/G3).
 
 ### Rules for the AI (written into `CLAUDE.md`)
 
