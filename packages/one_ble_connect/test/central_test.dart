@@ -1,0 +1,528 @@
+// Core BleCentral.scan checks not covered by the conformance scenarios: scanId filtering of late
+// events, stop-before-restart ordering (B-SC-1), the power-off teardown (B-AD-3, scan part),
+// cancel / timeout while the native start is pending, unsupported options before any native call
+// (B-SC-8, B-ER-2), what is sent natively (B-SC-3), result mapping, filter argument checks and
+// resetCore.
+import 'dart:async';
+import 'dart:typed_data';
+
+import 'package:fake_async/fake_async.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:one_ble_connect/one_ble_connect.dart';
+import 'package:one_ble_connect/src/testing_hooks.dart';
+import 'package:one_ble_connect_platform_interface/one_ble_connect_platform_interface.dart';
+
+/// A scripted bridge for scanning. Its controllers live as long as the test.
+// ignore_for_file: close_sinks
+final class _Platform extends BlePlatform {
+  PlatformAdapterState state = PlatformAdapterState.poweredOn;
+  final List<String> calls = [];
+  final StreamController<PlatformAdapterState> states = StreamController.broadcast();
+  final StreamController<PlatformScanEvent> events = StreamController.broadcast();
+  final List<(int, List<PlatformScanFilter>, PlatformScanSettings)> starts = [];
+
+  /// Capability overrides (api.md §2.1 names); everything else is true.
+  Map<String, bool> caps = {};
+
+  /// When set, startScan / stopScan complete only when the test completes these.
+  Completer<void>? startGate;
+  Completer<void>? stopGate;
+
+  /// Thrown by the next startScan.
+  Object? startError;
+
+  @override
+  Future<void> initialize() async => calls.add('initialize');
+
+  @override
+  Future<PlatformAdapterState> getAdapterState() async => state;
+
+  @override
+  Future<PlatformPermissionStatus> checkPermissions(List<PlatformRole> r, bool l) async =>
+      PlatformPermissionStatus(overall: PlatformReadiness.ready, details: {});
+
+  @override
+  Future<PlatformPermissionStatus> requestPermissions(List<PlatformRole> r, bool l) async =>
+      PlatformPermissionStatus(overall: PlatformReadiness.ready, details: {});
+
+  @override
+  Future<void> setNativeLogLevel(int level) async {}
+
+  @override
+  Future<PlatformCapabilities> getCapabilities() async {
+    bool c(String name) => caps[name] ?? true;
+    return PlatformCapabilities(
+      osVersion: 'test',
+      central: true,
+      peripheral: true,
+      requestEnable: true,
+      scan: c('scan'),
+      scanModeHonoured: true,
+      scanFilterAddress: c('scanFilterAddress'),
+      extendedAdvertisingScan: c('extendedAdvertisingScan'),
+      codedPhyScan: c('codedPhyScan'),
+      legacyOnlyScan: c('legacyOnlyScan'),
+      rawAdvertisementBytes: c('rawAdvertisementBytes'),
+      foregroundScanPausesInBackground: false,
+      systemAutoReconnect: true,
+      connectionPriority: true,
+      phy2M: true,
+      phyCoded: true,
+      mtuRequest: true,
+      connectionRssi: true,
+      reliableWrite: true,
+      servicesChangedEvent: true,
+      subscribeModeChoice: true,
+      bond: true,
+      removeBond: true,
+      bondedDeviceList: true,
+      bondStateKnown: true,
+      systemConnectedDevices: true,
+      systemConnectionEvents: true,
+    );
+  }
+
+  @override
+  Future<void> startScan(
+    int scanId,
+    List<PlatformScanFilter> filters,
+    PlatformScanSettings settings,
+  ) async {
+    calls.add('startScan($scanId)');
+    starts.add((scanId, filters, settings));
+    if (startError case final e?) {
+      startError = null;
+      throw e;
+    }
+    await startGate?.future;
+    calls.add('started($scanId)');
+  }
+
+  @override
+  Future<void> stopScan() async {
+    calls.add('stopScan');
+    await stopGate?.future;
+    calls.add('stopped');
+  }
+
+  @override
+  Stream<PlatformAdapterState> get adapterStates => states.stream;
+
+  @override
+  Stream<PlatformScanEvent> get scanEvents => events.stream;
+
+  @override
+  Stream<PlatformLogRecord> get nativeLogs => const Stream.empty();
+
+  void emit(PlatformAdapterState s) {
+    state = s;
+    states.add(s);
+  }
+
+  void report(int scanId, PlatformScanResult r) =>
+      events.add(PlatformScanEvent(scanId: scanId, result: r));
+
+  int get lastScanId => starts.last.$1;
+}
+
+PlatformScanResult _result(
+  String id, {
+  String? name,
+  String? localName,
+  List<String> services = const [],
+  Map<int, Uint8List> manufacturer = const {},
+  Map<String, Uint8List> serviceData = const {},
+  Uint8List? raw,
+}) => PlatformScanResult(
+  deviceId: id,
+  name: name,
+  localName: localName,
+  rssi: -50,
+  timestampMicros: 1000,
+  serviceUuids: services,
+  solicitedServiceUuids: const [],
+  manufacturerData: manufacturer,
+  serviceData: serviceData,
+  primaryPhy: PlatformPhy.le1M,
+  secondaryPhy: PlatformPhy.none,
+  txPowerLevel: -4,
+  connectable: true,
+  rawBytes: raw,
+);
+
+void main() {
+  late _Platform platform;
+  final central = BleCentral.instance;
+
+  setUp(() {
+    resetCore();
+    platform = _Platform();
+    BlePlatform.instance = platform;
+  });
+  tearDown(resetCore);
+
+  /// Listens to a scan and records its events.
+  ({
+    List<ScanResult> results,
+    List<Object> errors,
+    bool Function() closed,
+    StreamSubscription<ScanResult> sub,
+  })
+  listen(Stream<ScanResult> s) {
+    final results = <ScanResult>[];
+    final errors = <Object>[];
+    var closed = false;
+    final sub = s.listen(results.add, onError: errors.add, onDone: () => closed = true);
+    return (results: results, errors: errors, closed: () => closed, sub: sub);
+  }
+
+  test('late events of an earlier scan are ignored (scanId)', () async {
+    final a = listen(central.scan());
+    await pumpEventQueue();
+    final first = platform.lastScanId;
+    platform.report(first, _result('d1'));
+    await pumpEventQueue();
+    expect(a.results.map((r) => r.deviceId.value), ['d1']);
+    await a.sub.cancel();
+
+    final b = listen(central.scan());
+    await pumpEventQueue();
+    final second = platform.lastScanId;
+    expect(second, isNot(first));
+    platform
+      ..report(first, _result('late'))
+      ..events.add(
+        PlatformScanEvent(
+          scanId: first,
+          error: PlatformErrorDetails(code: PlatformErrorCode.unknown),
+        ),
+      )
+      ..report(second, _result('d2'));
+    await pumpEventQueue();
+    expect(b.results.map((r) => r.deviceId.value), ['d2']);
+    expect(b.errors, isEmpty);
+    expect(b.closed(), isFalse);
+    await b.sub.cancel();
+  });
+
+  test('cancel stops the native scan; a new scan starts only after the stop completed', () async {
+    final a = listen(central.scan());
+    await pumpEventQueue();
+    platform.stopGate = Completer<void>();
+    final cancelled = a.sub.cancel();
+    var cancelDone = false;
+    unawaited(cancelled.then((_) => cancelDone = true));
+    final b = listen(central.scan());
+    await pumpEventQueue();
+    expect(platform.calls.where((c) => c.startsWith('startScan')), hasLength(1));
+    expect(cancelDone, isFalse, reason: 'cancel completes when the native stop did');
+    expect(await central.isScanning.first, isTrue, reason: 'native scan not stopped yet');
+
+    platform.stopGate!.complete();
+    await pumpEventQueue();
+    expect(cancelDone, isTrue);
+    expect(platform.calls.where((c) => c != 'initialize'), [
+      'startScan(1)',
+      'started(1)',
+      'stopScan',
+      'stopped',
+      'startScan(2)',
+      'started(2)',
+    ]);
+    expect(await central.isScanning.first, isTrue);
+    await b.sub.cancel();
+    expect(await central.isScanning.first, isFalse);
+  });
+
+  test('power off: BlePoweredOff, then close; no stopScan; isScanning false (B-AD-3)', () async {
+    final s = listen(central.scan());
+    await pumpEventQueue();
+    expect(await central.isScanning.first, isTrue);
+    platform.emit(PlatformAdapterState.poweredOff);
+    await pumpEventQueue();
+    expect(s.errors, [isA<BlePoweredOff>()]);
+    expect(s.closed(), isTrue);
+    expect(platform.calls, isNot(contains('stopScan')));
+    expect(await central.isScanning.first, isFalse);
+
+    // A later scan registers again: the teardown runs for it too.
+    platform.emit(PlatformAdapterState.poweredOn);
+    await pumpEventQueue();
+    final again = listen(central.scan());
+    await pumpEventQueue();
+    platform.emit(PlatformAdapterState.poweredOff);
+    await pumpEventQueue();
+    expect(again.errors, [isA<BlePoweredOff>()]);
+    expect(again.closed(), isTrue);
+  });
+
+  test('cancel while the native start is pending: stop follows the start', () async {
+    platform.startGate = Completer<void>();
+    final s = listen(central.scan());
+    await pumpEventQueue();
+    expect(platform.calls.last, 'startScan(1)');
+    final cancelled = s.sub.cancel();
+    await pumpEventQueue();
+    expect(platform.calls, isNot(contains('stopScan')));
+    platform.startGate!.complete();
+    await cancelled;
+    expect(platform.calls.where((c) => c != 'initialize'), [
+      'startScan(1)',
+      'started(1)',
+      'stopScan',
+      'stopped',
+    ]);
+    expect(await central.isScanning.first, isFalse);
+  });
+
+  test('cancel before the native start: no native call at all', () async {
+    final s = listen(central.scan());
+    await s.sub.cancel();
+    await pumpEventQueue();
+    expect(platform.calls.where((c) => c.contains('Scan')), isEmpty);
+    expect(await central.isScanning.first, isFalse);
+  });
+
+  test('timeout closes normally after the native stop, while still starting too', () {
+    fakeAsync((async) {
+      platform.startGate = Completer<void>();
+      final s = listen(central.scan(timeout: const Duration(seconds: 1)));
+      async.elapse(const Duration(milliseconds: 999));
+      expect(s.closed(), isFalse);
+      async.elapse(const Duration(milliseconds: 1));
+      expect(s.closed(), isFalse, reason: 'waits for the pending start, then stops');
+      platform.startGate!.complete();
+      async.flushMicrotasks();
+      expect(s.closed(), isTrue);
+      expect(s.errors, isEmpty);
+      expect(platform.calls.where((c) => c != 'initialize'), [
+        'startScan(1)',
+        'started(1)',
+        'stopScan',
+        'stopped',
+      ]);
+    });
+  });
+
+  group('unsupported options fail before any native call (B-SC-8, B-ER-2)', () {
+    final cases = <String, (String, Stream<ScanResult> Function())>{
+      'legacyOnly': (
+        'legacyOnlyScan',
+        () => central.scan(options: const ScanOptions(legacyOnly: true)),
+      ),
+      'phy leCoded': (
+        'codedPhyScan',
+        () => central.scan(options: const ScanOptions(phy: ScanPhy.leCoded)),
+      ),
+      'phy le1M': (
+        'extendedAdvertisingScan',
+        () => central.scan(options: const ScanOptions(phy: ScanPhy.le1M)),
+      ),
+      'address': (
+        'scanFilterAddress',
+        () => central.scan(filters: const [ScanFilter(address: 'AA:BB:CC:DD:EE:FF')]),
+      ),
+      'scan': ('scan', () => central.scan()),
+    };
+    cases.forEach((what, c) {
+      test(what, () async {
+        platform.caps = {c.$1: false};
+        await expectLater(
+          c.$2(),
+          emitsInOrder(<Object>[emitsError(isA<BleNotSupported>()), emitsDone]),
+        );
+        expect(platform.calls.where((x) => x.contains('Scan')), isEmpty);
+      });
+    });
+
+    test('supported non-default options and every ScanMode pass (mode is a hint, H-1)', () async {
+      platform.caps = {'scanModeHonoured': false};
+      for (final mode in ScanMode.values) {
+        final s = listen(
+          central.scan(
+            options: ScanOptions(mode: mode, legacyOnly: true, phy: ScanPhy.leCoded),
+          ),
+        );
+        await pumpEventQueue();
+        expect(s.errors, isEmpty);
+        await s.sub.cancel();
+      }
+    });
+  });
+
+  test('every filter and the settings are sent natively (B-SC-3)', () async {
+    final s = listen(
+      central.scan(
+        filters: [
+          ScanFilter(
+            services: [BleUuid.short(0x180d)],
+            name: 'n',
+            namePrefix: 'p',
+            manufacturerId: 0x59,
+            manufacturerData: const [1, 2],
+            manufacturerDataMask: const [0xff, 0x0f],
+            serviceData: {
+              BleUuid.short(0xfff0): const [0xaa],
+              BleUuid.short(0xfff1): null,
+            },
+            deviceIds: const [DeviceId('x')],
+            address: 'AA:BB:CC:DD:EE:FF',
+          ),
+          ScanFilter(serviceData: {BleUuid.short(0xfff2): null}),
+        ],
+        options: const ScanOptions(
+          mode: ScanMode.lowLatency,
+          allowDuplicates: true,
+          legacyOnly: true,
+          phy: ScanPhy.le1M,
+        ),
+      ),
+    );
+    await pumpEventQueue();
+    final (_, filters, settings) = platform.starts.single;
+    expect(filters, hasLength(2));
+    final f = filters.first;
+    expect(f.serviceUuids, [BleUuid.short(0x180d).value]);
+    expect(f.name, 'n');
+    expect(f.manufacturerId, 0x59);
+    expect(f.manufacturerData, [1, 2]);
+    expect(f.manufacturerDataMask, [0xff, 0x0f]);
+    expect(
+      f.serviceDataUuid,
+      BleUuid.short(0xfff0).value,
+      reason: 'the first entry; the core applies all',
+    );
+    expect(f.serviceData, [0xaa]);
+    expect(f.address, 'AA:BB:CC:DD:EE:FF');
+    expect(filters.last.serviceDataUuid, BleUuid.short(0xfff2).value);
+    expect(filters.last.serviceData, isNull, reason: 'presence only');
+    expect(settings.mode, PlatformScanMode.lowLatency);
+    expect(settings.allowDuplicates, isTrue);
+    expect(settings.legacyOnly, isTrue);
+    expect(settings.phy, PlatformScanPhy.le1M);
+    await s.sub.cancel();
+  });
+
+  test('conditions are re-applied in the core: a native superset is narrowed (B-SC-3)', () async {
+    final s = listen(
+      central.scan(
+        filters: [
+          const ScanFilter(namePrefix: 'Ab', deviceIds: [DeviceId('a'), DeviceId('b')]),
+          ScanFilter(services: [BleUuid.short(0x180d)], name: 'Exact'),
+        ],
+      ),
+    );
+    await pumpEventQueue();
+    final id = platform.lastScanId;
+    platform
+      ..report(id, _result('a', localName: 'Abc')) // filter 1
+      ..report(id, _result('c', localName: 'Abc')) // id not listed
+      ..report(id, _result('b', name: 'Abz')) // OS-cached name counts
+      ..report(id, _result('d', localName: 'Exact')) // no service
+      ..report(
+        id,
+        _result('e', localName: 'Exact', services: [BleUuid.short(0x180d).value]),
+      ); // filter 2
+    await pumpEventQueue();
+    expect(s.results.map((r) => r.deviceId.value), ['a', 'b', 'e']);
+    await s.sub.cancel();
+  });
+
+  test('a ScanResult maps every field; rawBytes null where the capability is false', () async {
+    platform.caps = {'rawAdvertisementBytes': false};
+    final s = listen(central.scan());
+    await pumpEventQueue();
+    platform.report(
+      platform.lastScanId,
+      _result(
+        'd',
+        name: 'cached',
+        localName: 'adv',
+        services: [BleUuid.short(0x180d).value],
+        manufacturer: {
+          0x59: Uint8List.fromList([1]),
+        },
+        serviceData: {
+          BleUuid.short(0xfff0).value: Uint8List.fromList([2]),
+        },
+        raw: Uint8List.fromList([2, 1, 6]),
+      ),
+    );
+    await pumpEventQueue();
+    final r = s.results.single;
+    expect(r.deviceId, const DeviceId('d'));
+    expect(r.name, 'adv', reason: 'advertised local name first');
+    expect(r.rssi, -50);
+    expect(r.timestamp, DateTime.fromMicrosecondsSinceEpoch(1000));
+    final a = r.advertisement;
+    expect(a.localName, 'adv');
+    expect(a.serviceUuids, [BleUuid.short(0x180d)]);
+    expect(a.solicitedServiceUuids, isEmpty);
+    expect(a.manufacturerData, {
+      0x59: [1],
+    });
+    expect(a.serviceData, {
+      BleUuid.short(0xfff0): [2],
+    });
+    expect(a.txPowerLevel, -4);
+    expect(a.connectable, isTrue);
+    expect(a.rawBytes, isNull);
+    expect(a.primaryPhy, AdvertisementPhy.le1M);
+    expect(a.secondaryPhy, AdvertisementPhy.none);
+    await s.sub.cancel();
+  });
+
+  group('filter arguments are checked before scanning (BleInvalidArgument)', () {
+    final bad = {
+      'data without company id': const ScanFilter(manufacturerData: [1]),
+      'mask without data': const ScanFilter(manufacturerId: 1, manufacturerDataMask: [1]),
+      'mask length differs': const ScanFilter(
+        manufacturerId: 1,
+        manufacturerData: [1, 2],
+        manufacturerDataMask: [1],
+      ),
+    };
+    bad.forEach((what, filter) {
+      test(what, () async {
+        await expectLater(
+          central.scan(filters: [filter]),
+          emitsInOrder(<Object>[emitsError(isA<BleInvalidArgument>()), emitsDone]),
+        );
+        expect(platform.calls.where((x) => x.contains('Scan')), isEmpty);
+      });
+    });
+  });
+
+  test('a failing native start is one BleException, then close; isScanning stays false', () async {
+    platform.startError = PlatformException(
+      code: 'x',
+      details: PlatformErrorDetails(code: PlatformErrorCode.unknown),
+    );
+    final s = listen(central.scan());
+    await pumpEventQueue();
+    expect(s.errors, [isA<BleException>()]);
+    expect(s.closed(), isTrue);
+    expect(platform.calls, isNot(contains('stopScan')));
+    expect(await central.isScanning.first, isFalse);
+    // The slot is free again.
+    final again = listen(central.scan());
+    await pumpEventQueue();
+    expect(again.errors, isEmpty);
+    await again.sub.cancel();
+  });
+
+  test('resetCore drops a running scan: isScanning false, a new scan can start', () async {
+    final s = listen(central.scan());
+    await pumpEventQueue();
+    expect(await central.isScanning.first, isTrue);
+    resetCore();
+    BlePlatform.instance = platform;
+    expect(await central.isScanning.first, isFalse);
+    final again = listen(central.scan());
+    await pumpEventQueue();
+    expect(again.errors, isEmpty);
+    await again.sub.cancel();
+    await s.sub.cancel();
+  });
+}

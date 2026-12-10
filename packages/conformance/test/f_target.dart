@@ -59,10 +59,11 @@ final class FTarget implements ConformanceTarget {
     async.run(
       (_) => runZonedGuarded(
         () {
-          fake = FakeBle.install(profile: profile, now: async.getClock(DateTime(2026)).now);
+          final now = async.getClock(DateTime(2026)).now;
+          fake = FakeBle.install(profile: profile, now: now);
           fake.addPeripheral(VirtualPeripheral.conformancePeer());
           unawaited(
-            body(ScenarioContext(target: kind, fake: fake)).then<void>(
+            body(ScenarioContext(target: kind, fake: fake, now: now)).then<void>(
               (_) => done = true,
               onError: (Object e) {
                 error = e;

@@ -137,14 +137,36 @@ Future<ScenarioResult> _runScenario(ConformanceTarget target, Scenario s) async 
   if (gate.isNotEmpty) return result(Outcome.fail, gate);
   if (skip) return result(Outcome.skip, ['⚑ ${s.capabilities.join(', ')}: expected false']);
 
-  final run = await target.execute(s.run);
+  // Target-agnostic harness.cleanup checks run through the public API inside the target's fixture,
+  // right after the body, whether it passed or threw (T-216a review S5).
+  final publicCleanup = <String>[];
+  final run = await target.execute((ctx) async {
+    try {
+      await s.run(ctx);
+    } finally {
+      publicCleanup.addAll(await _publicCleanup());
+    }
+  });
   final reasons = [
     if (!run.completed) 'did not complete (waits on something that never comes)',
     if (run.error case final Object e) _classify(s, e, 'threw'),
     for (final e in run.uncaught) _classify(s, e, 'unhandled async error'),
-    for (final c in run.cleanup) 'harness.cleanup: $c',
+    for (final c in [...publicCleanup, ...run.cleanup]) 'harness.cleanup: $c',
   ];
   return result(reasons.isEmpty ? Outcome.pass : Outcome.fail, reasons);
+}
+
+/// harness.cleanup through the public API, the same on every target: `isScanning` last value
+/// `false`. Open sessions and advertising join when the core has them (T-206a, T-215b).
+Future<List<String>> _publicCleanup() async {
+  try {
+    if (await BleCentral.instance.isScanning.first) {
+      return ['isScanning last value is true (a scan is still running)'];
+    }
+  } on Object catch (e) {
+    return ['isScanning could not be read: $e'];
+  }
+  return const [];
 }
 
 String _classify(Scenario s, Object e, String how) => switch (e) {

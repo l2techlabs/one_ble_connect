@@ -15,10 +15,14 @@ enum TargetKind {
 /// What a scenario body gets from the target it runs on.
 final class ScenarioContext {
   /// A context for [target]; [fake] is set on F only.
-  ScenarioContext({required this.target, this.fake});
+  ScenarioContext({required this.target, this.fake, DateTime Function()? now})
+    : now = now ?? DateTime.now;
 
   /// The target the scenario runs on.
   final TargetKind target;
+
+  /// The target's clock (F: fake time, the clock the fake stamps scan results with).
+  final DateTime Function() now;
 
   /// The installed fake (F only, null elsewhere), with the conformance peer already added.
   final FakeBle? fake;
