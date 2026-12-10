@@ -6,10 +6,10 @@ import '../scenario.dart';
 
 /// adapter.permissions.details — `checkPermissions` / `requestPermissions` map the scripted native
 /// states to `details` (native names) and `overall`, per role (B-AD-4). `checkPermissions` makes
-/// no request and no other OS call (B-LC-2).
+/// no request and no other OS call (the B-LC-2 "no manager" part is a manual check).
 final Scenario adapterPermissionsDetails = Scenario(
   id: 'adapter.permissions.details',
-  rules: const ['B-AD-4', 'B-LC-2'],
+  rules: const ['B-AD-4'],
   targets: const {TargetKind.f},
   run: (ctx) async {
     final fake = ctx.fake!;

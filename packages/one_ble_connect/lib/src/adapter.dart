@@ -240,7 +240,8 @@ final class _AdapterCore {
   /// The `scanForLocation` of the last requestPermissions / prepare (B-AD-6, D-2).
   bool scanForLocation = false;
 
-  /// Initializes once; a misconfigured app fails with [BleMisconfigured] (B-AD-4). The future is stored before anything runs, so a synchronous throw from
+  /// Initializes once; a misconfigured app fails with [BleMisconfigured] (B-AD-4). The future is
+  /// stored before anything runs, so a synchronous throw from
   /// the platform cannot leave a failed future cached; a failure clears it for the next use.
   Future<BlePlatform> ready() {
     if (_ready case final r?) return r;
@@ -355,6 +356,11 @@ final class _AdapterCore {
           ? p.requestPermissions(platformRoles, scanForLocation)
           : p.checkPermissions(platformRoles, scanForLocation),
     );
+    // A misconfiguration can also show up after a successful start (another role, or
+    // scanForLocation without the manifest override); it throws like everywhere else (B-AD-4).
+    if (status.overall == PlatformReadiness.misconfigured) {
+      throw BleMisconfigured(fix: status.misconfiguration ?? _defaultFix);
+    }
     return permissionStatusFromPlatform(status);
   }
 

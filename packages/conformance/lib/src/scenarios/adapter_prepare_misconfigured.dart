@@ -38,5 +38,17 @@ final Scenario adapterPrepareMisconfigured = Scenario(
       'initialize',
       'checkPermissions',
     }, reason: 'no OS call beyond the permission check');
+
+    // A misconfiguration reported after a successful start (e.g. the peripheral role without
+    // BLUETOOTH_ADVERTISE) also throws from check/requestPermissions and makes prepare() return
+    // misconfigured — the guard is not only an init-time check.
+    fake.misconfiguration = null;
+    expect(await adapter.prepare(), isNot(BleReadiness.misconfigured));
+    const late = 'Declare BLUETOOTH_ADVERTISE in AndroidManifest.xml';
+    fake.misconfiguration = late;
+    final lateMisconfigured = throwsA(isA<BleMisconfigured>().having((e) => e.fix, 'fix', late));
+    await expectLater(adapter.checkPermissions(roles: {BleRole.peripheral}), lateMisconfigured);
+    await expectLater(adapter.requestPermissions(roles: {BleRole.peripheral}), lateMisconfigured);
+    expect(await adapter.prepare(roles: {BleRole.peripheral}), BleReadiness.misconfigured);
   },
 );

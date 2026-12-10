@@ -413,6 +413,10 @@ class PlatformLogRecord {
 abstract class BleHostApi {
   /// Called first by every new Dart isolate (also after hot restart). Native closes every scan,
   /// connection, pending connect and subscription it opened before, then completes (B-LC-3).
+  /// iOS: if Bluetooth is already authorized (`CBManager.authorization == .allowedAlways`), native
+  /// creates the central manager here (no prompt is possible), so adapter state is known on every
+  /// later launch; if authorization is `notDetermined`, it creates nothing (B-LC-2) — the manager is
+  /// created by `requestPermissions`.
   @async
   void initialize();
 
