@@ -108,12 +108,13 @@ mixin _Connections on _FakeState {
     p.services.forEach(visit);
   }
 
-  /// Link lost with HCI [reason] (peer drop, out of range, radio off).
+  /// Link lost with HCI [reason] (peer drop, out of range, radio off). The `disconnected` event is
+  /// sent before operations in flight fail, as native sends events and replies from one serial
+  /// queue in order (ble_api.dart).
   @override
   void _dropLink(String deviceId, int reason) {
     final link = _links[deviceId];
     if (link == null) return;
-    _closeLink(link);
     _connectionEvent(
       deviceId,
       PlatformConnectionState.disconnected,
@@ -134,5 +135,6 @@ mixin _Connections on _FakeState {
               nativeDomain: 'gattStack',
             ),
     );
+    _closeLink(link);
   }
 }

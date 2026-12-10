@@ -14,8 +14,20 @@ import 'scenarios/adapter_state_initial.dart';
 import 'scenarios/adapter_state_ios_resetting.dart';
 import 'scenarios/adapter_state_unknown_unauthorized.dart';
 import 'scenarios/adapter_state_unknown_wait.dart';
+import 'scenarios/connect_basic.dart';
+import 'scenarios/connect_cancel.dart';
+import 'scenarios/connect_cancel_noop.dart';
+import 'scenarios/connect_disconnect_idempotent.dart';
+import 'scenarios/connect_discovery_failure.dart';
+import 'scenarios/connect_failure.dart';
+import 'scenarios/connect_mtu_failure_non_fatal.dart';
+import 'scenarios/connect_options.dart';
+import 'scenarios/connect_same_id.dart';
+import 'scenarios/connect_states.dart';
+import 'scenarios/connect_timeout.dart';
 import 'scenarios/errors_unsupported_early.dart';
 import 'scenarios/logs_level.dart';
+import 'scenarios/logs_record.dart';
 import 'scenarios/scan_advertisement_parse.dart';
 import 'scenarios/scan_duplicates.dart';
 import 'scenarios/scan_filter_address.dart';
@@ -56,6 +68,7 @@ final List<Scenario> scenarios = <Scenario>[
   adapterLocationOffScanForLocation,
   errorsUnsupportedEarly,
   logsLevel,
+  logsRecord,
   scanSingle,
   scanSecondListen,
   scanTimeout,
@@ -76,4 +89,15 @@ final List<Scenario> scenarios = <Scenario>[
   scanUnsupportedOption,
   scanModeHint,
   scanAdvertisementParse,
+  connectBasic,
+  connectOptions,
+  connectStates,
+  connectSameId,
+  connectTimeout,
+  connectCancel,
+  connectCancelNoop,
+  connectFailure,
+  connectMtuFailureNonFatal,
+  connectDiscoveryFailure,
+  connectDisconnectIdempotent,
 ];

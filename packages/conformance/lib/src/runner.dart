@@ -157,16 +157,25 @@ Future<ScenarioResult> _runScenario(ConformanceTarget target, Scenario s) async 
 }
 
 /// harness.cleanup through the public API, the same on every target: `isScanning` last value
-/// `false`. Open sessions and advertising join when the core has them (T-206a, T-215b).
+/// `false` and no open session in `BleCentral.sessions` (connecting or connected). Advertising
+/// joins when the core has it (T-215b).
 Future<List<String>> _publicCleanup() async {
+  final found = <String>[];
   try {
     if (await BleCentral.instance.isScanning.first) {
-      return ['isScanning last value is true (a scan is still running)'];
+      found.add('isScanning last value is true (a scan is still running)');
     }
   } on Object catch (e) {
-    return ['isScanning could not be read: $e'];
+    found.add('isScanning could not be read: $e');
   }
-  return const [];
+  try {
+    for (final s in BleCentral.instance.sessions) {
+      found.add('open session to ${s.deviceId.value} (${s.state.name})');
+    }
+  } on Object catch (e) {
+    found.add('sessions could not be read: $e');
+  }
+  return found;
 }
 
 String _classify(Scenario s, Object e, String how) => switch (e) {

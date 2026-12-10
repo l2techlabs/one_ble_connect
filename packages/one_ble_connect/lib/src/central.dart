@@ -11,13 +11,15 @@ import 'core/error_mapping.dart';
 import 'core/guards.dart';
 import 'core/logger.dart';
 import 'model/capabilities.dart';
+import 'model/connect.dart';
 import 'model/enums.dart';
 import 'model/errors.dart';
 import 'model/identifiers.dart';
 import 'model/scan.dart';
+import 'session.dart';
 
-/// The central role: scanning (api.md §3). `connect`, `sessions` and the system-device calls land
-/// with T-206a and later tasks.
+/// The central role: scanning and connecting (api.md §3). The system-device calls land with
+/// T-206b.
 final class BleCentral {
   BleCentral._();
 
@@ -104,6 +106,35 @@ final class BleCentral {
       emit(core.scanning);
     }, isBroadcast: true);
   }
+
+  /// Connects, then by default requests the MTU and discovers services (D-23) before completing
+  /// (B-CN-2). Waits for a usable radio first (B-AD-2).
+  ///
+  /// One session per device (B-CN-1): while a session for [id] is open (connecting or connected)
+  /// this returns it; concurrent calls share one attempt and the first call's [options] win (the
+  /// later ones are ignored and logged). A session that is disconnecting is waited for, then a new
+  /// attempt starts.
+  ///
+  /// The attempt, from this call until the link is up, is bounded by [ConnectOptions.timeout]
+  /// whatever the reconnect policy (B-CN-3): on timeout the native attempt is cancelled and this
+  /// throws [BleTimeout] (`connect`). The MTU request and the discovery are each bounded by
+  /// [ConnectOptions.operationTimeout] ([BleTimeout] `mtu` / `discover`, the link is closed). An MTU
+  /// failure is logged, not fatal; a discovery failure closes the link and is thrown. A link drop
+  /// before this completes throws [BleConnectionFailed] with the native status in `nativeCode`.
+  /// [cancelConnect] makes it throw [BleCancelled] (B-CN-4); the adapter leaving `poweredOn`,
+  /// [BlePoweredOff]. After any failure the session is `closed` and not in [sessions].
+  /// A zero or negative timeout is a [BleInvalidArgument].
+  Future<BleSession> connect(DeviceId id, {ConnectOptions options = const ConnectOptions()}) =>
+      connectSession(id, options);
+
+  /// Aborts a pending [connect] for [id], which then throws [BleCancelled], and cancels the native
+  /// attempt; completes once the session is closed. No-op (no native call) when no connect for
+  /// [id] is pending (B-CN-4). A connected session is ended with [BleSession.disconnect].
+  Future<void> cancelConnect(DeviceId id) => cancelSession(id);
+
+  /// The open sessions: every session from its `connect` until it is `closed`, including one
+  /// still connecting. A copy; it does not change later.
+  List<BleSession> get sessions => openSessions();
 }
 
 const String _category = 'scan';

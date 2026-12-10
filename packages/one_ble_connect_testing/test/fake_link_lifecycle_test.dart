@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:fake_async/fake_async.dart';
@@ -140,6 +141,29 @@ void main() {
         });
       });
     }
+  });
+
+  test('a drop reports `disconnected` before failing the operation in flight (bridge order)', () {
+    fakeAsync((async) {
+      final fake = FakeBle.install();
+      final p = VirtualPeripheral.conformancePeer();
+      final services = connectPeer(fake, async, p);
+      command(fake, async, p, charHandle(services, ObcConf.controlPoint), [
+        ObcConf.cmdRejectConnections,
+        1,
+      ]);
+      track(fake.disconnect(p.id.value));
+      async.elapse(Duration.zero);
+      final order = <String>[];
+      fake.connectionEvents.listen((e) => order.add('event ${e.state.name}'));
+      track(fake.connect(p.id.value, direct));
+      async.elapse(Duration.zero);
+      unawaited(
+        fake.requestMtu(p.id.value, 517).then<void>((_) {}, onError: (_) => order.add('reply')),
+      );
+      async.elapse(const Duration(milliseconds: 100));
+      expect(order, ['event connecting', 'event connected', 'event disconnected', 'reply']);
+    });
   });
 
   group('B4: peer drops on iOS', () {

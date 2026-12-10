@@ -7,6 +7,7 @@ export 'src/adapter.dart' show BleAdapter;
 export 'src/central.dart' show BleCentral;
 export 'src/model/attributes.dart';
 export 'src/model/capabilities.dart' show BleCapabilities;
+export 'src/model/connect.dart';
 export 'src/model/enums.dart';
 export 'src/model/errors.dart' hide gattStatusFromCode;
 export 'src/model/identifiers.dart';
@@ -14,3 +15,4 @@ export 'src/model/log_record.dart' show BleLogRecord;
 export 'src/model/permissions.dart' show BlePermissionStatus;
 export 'src/model/scan.dart'
     show Advertisement, ScanFilter, ScanOptions, ScanResult, ScanThrottleGuard;
+export 'src/session.dart' show BleSession;

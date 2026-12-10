@@ -1,0 +1,411 @@
+import 'dart:async';
+
+import 'package:meta/meta.dart';
+import 'package:one_ble_connect_platform_interface/one_ble_connect_platform_interface.dart';
+
+import 'adapter.dart';
+import 'core/error_mapping.dart';
+import 'core/logger.dart';
+import 'model/connect.dart';
+import 'model/enums.dart';
+import 'model/errors.dart';
+import 'model/identifiers.dart';
+
+/// A connection to one device (api.md §4), from `BleCentral.connect` until it is `closed`.
+///
+/// GATT operations, MTU, discovery results and security arrive with T-207..T-212.
+final class BleSession {
+  BleSession._(this._core, this.deviceId, this._options);
+
+  final _Sessions _core;
+
+  /// The device.
+  final DeviceId deviceId;
+
+  final ConnectOptions _options;
+  SessionState _state = SessionState.connecting;
+  // Closed with the session (_close) or by resetSessions.
+  // ignore: close_sinks
+  final StreamController<SessionState> _changes = StreamController.broadcast(sync: true);
+  final Completer<void> _closed = Completer<void>();
+
+  /// The initial attempt, shared by concurrent `connect` calls (B-CN-1).
+  late Future<BleSession> _attempt;
+
+  /// Completed with an error to end the pending attempt: cancel, timeout, power-off, link drop.
+  final Completer<Never> _abort = Completer<Never>()..future.ignore();
+
+  /// The native connect completed: a `disconnected` event now means the link dropped.
+  bool _linkUp = false;
+  Timer? _timer;
+  void Function()? _unregister;
+  int _mtu = 23;
+  List<PlatformService>? _services;
+
+  /// The MTU after the post-connect request (23 until one succeeded). For T-212a.
+  @internal
+  int get negotiatedMtu => _mtu;
+
+  /// The raw discovery result of `connect` (null with `discover: false`). For T-208a.
+  @internal
+  List<PlatformService>? get discoveredServices => _services;
+
+  /// The state: the current one first to each listener, then every change (B-CN-5). Broadcast.
+  /// Completes after `closed`; a listener after that gets `closed`, then done.
+  Stream<SessionState> get states => Stream.multi((controller) {
+    controller.add(_state);
+    if (_state == SessionState.closed) {
+      unawaited(controller.close());
+      return;
+    }
+    final sub = _changes.stream.listen(controller.add, onDone: controller.close);
+    // Not awaited: cancelling after the source's done returns a future that never completes, and
+    // the done event of this listener would wait for it.
+    controller.onCancel = () => unawaited(sub.cancel());
+  }, isBroadcast: true);
+
+  /// The current state.
+  SessionState get state => _state;
+
+  /// Ends the session; completes when it is `closed` (B-CN-8). Idempotent: later and concurrent
+  /// calls share the first one, after `closed` it completes at once. Never throws: a native
+  /// failure is logged and the session still closes. On a session still connecting, the pending
+  /// `connect` throws [BleCancelled].
+  ///
+  /// TODO(T-207): running and queued operations fail with BleDisconnected. TODO(T-211): ends
+  /// reconnect attempts.
+  Future<void> disconnect() => _core.disconnect(this);
+}
+
+const String _category = 'session';
+
+/// What the core asks for after connect (D-4).
+const int _mtuRequest = 517;
+
+/// How long a failed reply waits for the `disconnected` event of its link drop.
+const Duration _dropGrace = Duration(milliseconds: 500);
+
+_Sessions _sessions = _Sessions();
+
+/// `BleCentral.connect`.
+@internal
+Future<BleSession> connectSession(DeviceId id, ConnectOptions options) =>
+    _sessions.connect(id, options);
+
+/// `BleCentral.cancelConnect`.
+@internal
+Future<void> cancelSession(DeviceId id) => _sessions.cancel(id);
+
+/// `BleCentral.sessions`.
+@internal
+List<BleSession> openSessions() => List.unmodifiable(_sessions.open.values);
+
+/// Back to no sessions: every session is dropped without a native call (the fake or the new
+/// isolate's `initialize` closes native links); a pending `connect` never completes.
+@internal
+void resetSessions() {
+  _sessions.dispose();
+  _sessions = _Sessions();
+}
+
+/// A native failure of the post-connect MTU request or discovery (not a link drop or a timeout).
+final class _Failed {
+  const _Failed(this.error);
+  final BleException error;
+}
+
+final class _Sessions {
+  /// Open sessions: connecting, connected or disconnecting.
+  final Map<DeviceId, BleSession> open = {};
+  StreamSubscription<PlatformConnectionEvent>? _events;
+
+  void _log(BleLogLevel l, BleSession s, String Function() m, {Object? error}) =>
+      coreLogger.log(l, _category, m, deviceId: s.deviceId, error: error);
+
+  Future<BleSession> connect(DeviceId id, ConnectOptions options) async {
+    if (options.timeout <= Duration.zero || options.operationTimeout <= Duration.zero) {
+      throw BleInvalidArgument(
+        message:
+            'ConnectOptions.timeout and operationTimeout must be positive '
+            '(got ${options.timeout}, ${options.operationTimeout})',
+      );
+    }
+    // B-CN-1: one session per device; a disconnecting one is waited for.
+    for (var s = open[id]; s != null; s = open[id]) {
+      if (s._state == SessionState.disconnecting) {
+        await s._closed.future;
+        continue;
+      }
+      if (!identical(options, s._options)) {
+        _log(BleLogLevel.info, s, () => 'connect: session already open; these options are ignored');
+      }
+      return s._attempt;
+    }
+    final s = open[id] = BleSession._(this, id, options);
+    return s._attempt = _connect(s);
+  }
+
+  Future<BleSession> _connect(BleSession s) async {
+    final id = s.deviceId;
+    final o = s._options;
+    s._unregister = onPowerOff(() => _powerOff(s));
+    // B-CN-3: the initial attempt is bounded by the timeout, whatever the reconnect policy.
+    s._timer = Timer(
+      o.timeout,
+      () => _abort(
+        s,
+        BleTimeout(
+          operation: BleTimeoutOperation.connect,
+          after: o.timeout,
+          message: 'connect to ${id.value} timed out after ${o.timeout}',
+        ),
+      ),
+    );
+    BlePlatform? release; // the platform to cancel / close the native attempt on
+    try {
+      final p = await _race(s, corePlatform());
+      _events ??= p.connectionEvents.listen(
+        _onEvent,
+        onError: (Object e) => coreLogger.log(
+          BleLogLevel.warning,
+          'central',
+          () => 'connection event stream failed',
+          error: e,
+        ),
+      );
+      await _race(s, requireRadio());
+      _log(BleLogLevel.debug, s, () => 'connect (${o.reconnect.runtimeType})');
+      release = p;
+      // TODO(T-211): ReconnectPolicy.system uses autoConnect for later attempts only.
+      final link = p.connect(id.value, PlatformConnectOptions(autoConnect: false));
+      await _race(
+        s,
+        link.catchError((Object e) {
+          release = null; // the native attempt ended by itself
+          throw _linkError(s, _map(s, 'connect', e, BleTimeoutOperation.connect, o.timeout));
+        }),
+      );
+      s._timer?.cancel();
+      s._linkUp = true;
+      if (o.requestMtu) {
+        try {
+          s._mtu = await _step(
+            s,
+            'requestMtu',
+            () => p.requestMtu(id.value, _mtuRequest),
+            BleTimeoutOperation.mtu,
+          );
+          _log(BleLogLevel.debug, s, () => 'MTU ${s._mtu}');
+        } on _Failed catch (f) {
+          // D-23: not fatal.
+          _log(BleLogLevel.warning, s, () => 'requestMtu failed; connect goes on', error: f.error);
+        }
+      }
+      if (o.discover) {
+        try {
+          s._services = await _step(
+            s,
+            'discoverServices',
+            () => p.discoverServices(id.value),
+            BleTimeoutOperation.discover,
+          );
+        } on _Failed catch (f) {
+          throw f.error;
+        }
+      }
+    } catch (e) {
+      final error = e is BleException ? e : _map(s, 'connect', e, null, null);
+      s._timer?.cancel();
+      final level = error is BleCancelled ? BleLogLevel.info : BleLogLevel.warning;
+      _log(level, s, () => 'connect failed', error: error);
+      if (release case final p?) await _release(p, s);
+      _close(s);
+      throw error;
+    }
+    _set(s, SessionState.connected);
+    return s;
+  }
+
+  /// The MTU request or the discovery of the attempt, bounded by `operationTimeout` (D-20). A
+  /// native failure is a [_Failed]; a drop is a [BleConnectionFailed] (B-CN-2, B-CN-3).
+  Future<T> _step<T>(
+    BleSession s,
+    String operation,
+    Future<T> Function() call,
+    BleTimeoutOperation op,
+  ) {
+    final after = s._options.operationTimeout;
+    final f = Future.sync(call).catchError((Object e) {
+      final error = _linkError(s, _map(s, operation, e, op, after));
+      if (error is! BleConnectionFailed) throw _Failed(error);
+      // The link dropped: the `disconnected` event carries the native status (B-CN-3). Native
+      // sends it first; should the reply still win the race to Dart, wait a moment for it.
+      final grace = Timer(_dropGrace, () => _abort(s, error));
+      return s._abort.future.whenComplete(grace.cancel);
+    });
+    return _race(
+      s,
+      f,
+      after: after,
+      onTimeout: () => BleTimeout(
+        operation: op,
+        after: after,
+        message: '$operation of ${s.deviceId.value} timed out after $after',
+      ),
+    );
+  }
+
+  /// [f], unless the attempt is aborted first; with [after], the attempt is aborted with
+  /// [onTimeout] when [f] takes longer. No timer outlives it.
+  Future<T> _race<T>(
+    BleSession s,
+    Future<T> f, {
+    Duration? after,
+    BleException Function()? onTimeout,
+  }) async {
+    final timer = after == null ? null : Timer(after, () => _abort(s, onTimeout!()));
+    try {
+      return await Future.any([f, s._abort.future]);
+    } finally {
+      timer?.cancel();
+    }
+  }
+
+  void _abort(BleSession s, BleException error) {
+    if (s._state != SessionState.connecting || s._abort.isCompleted) return;
+    s._abort.completeError(error);
+  }
+
+  BleException _map(
+    BleSession s,
+    String operation,
+    Object e,
+    BleTimeoutOperation? op,
+    Duration? t,
+  ) => toBleException(
+    e,
+    ErrorContext(operation: operation, deviceId: s.deviceId, timeoutOperation: op, timeout: t),
+  );
+
+  /// A link that went down before `connect` completed is a [BleConnectionFailed] (B-CN-3).
+  BleException _linkError(BleSession s, BleException e) => e is BleDisconnected
+      ? BleConnectionFailed(
+          id: s.deviceId,
+          message: e.message,
+          nativeCode: e.nativeCode,
+          nativeDetails: e.nativeDetails,
+        )
+      : e;
+
+  /// Native disconnect: cancels a pending attempt or closes the link. A failure is logged.
+  Future<void> _release(BlePlatform p, BleSession s) async {
+    try {
+      _log(BleLogLevel.debug, s, () => 'disconnect (native)');
+      await p.disconnect(s.deviceId.value);
+    } catch (e) {
+      _log(
+        BleLogLevel.warning,
+        s,
+        () => 'native disconnect failed',
+        error: _map(s, 'disconnect', e, null, null),
+      );
+    }
+  }
+
+  void _onEvent(PlatformConnectionEvent e) {
+    if (e.state != PlatformConnectionState.disconnected) return; // calls drive the other states
+    final s = open[DeviceId(e.deviceId)];
+    if (s == null) return;
+    final details = e.error;
+    switch (s._state) {
+      case SessionState.connecting when s._linkUp:
+        _abort(
+          s,
+          BleConnectionFailed(
+            id: s.deviceId,
+            message: 'the link to ${s.deviceId.value} dropped before connect completed',
+            nativeCode: details?.nativeCode,
+            nativeDetails: details?.nativeName,
+          ),
+        );
+      case SessionState.connected:
+        // B-CN-6 `none`. TODO(T-211): backoff / system → reconnecting. TODO(T-207): pending
+        // operations fail with BleDisconnected.
+        _log(
+          BleLogLevel.info,
+          s,
+          () => 'disconnected by the peer or the OS (native code ${details?.nativeCode})',
+        );
+        _close(s);
+      default:
+        // Before the link is up the connect call reports the outcome (a late event of an earlier,
+        // ended attempt lands here too and is ignored); while disconnecting it is our own.
+        break;
+    }
+  }
+
+  /// B-AD-3: a pending attempt fails with BlePoweredOff; a `none` session closes.
+  void _powerOff(BleSession s) {
+    switch (s._state) {
+      case SessionState.connecting:
+        _abort(s, const BlePoweredOff(message: 'Bluetooth turned off'));
+      case SessionState.connected:
+        // TODO(T-211): backoff / system sessions go to reconnecting instead.
+        _log(BleLogLevel.info, s, () => 'Bluetooth turned off: closed');
+        _close(s);
+      default:
+        break;
+    }
+  }
+
+  Future<void> disconnect(BleSession s) async {
+    switch (s._state) {
+      case SessionState.closed:
+        return;
+      case SessionState.connecting:
+        _abort(s, const BleCancelled(message: 'disconnect() while connecting'));
+      case SessionState.disconnecting:
+        break;
+      case SessionState.connected || SessionState.reconnecting:
+        _set(s, SessionState.disconnecting);
+        await _release(await corePlatform(), s);
+        _close(s);
+    }
+    await s._closed.future;
+  }
+
+  Future<void> cancel(DeviceId id) async {
+    final s = open[id];
+    if (s == null || s._state != SessionState.connecting) return; // B-CN-4: no-op
+    _log(BleLogLevel.debug, s, () => 'cancelConnect');
+    _abort(s, const BleCancelled(message: 'cancelConnect'));
+    await s._closed.future;
+  }
+
+  void _set(BleSession s, SessionState state) {
+    if (s._changes.isClosed) return;
+    s._state = state;
+    _log(BleLogLevel.debug, s, () => 'state ${state.name}');
+    s._changes.add(state);
+  }
+
+  void _close(BleSession s) {
+    if (s._state == SessionState.closed) return;
+    s._timer?.cancel();
+    s._unregister?.call();
+    if (identical(open[s.deviceId], s)) open.remove(s.deviceId);
+    _set(s, SessionState.closed);
+    unawaited(s._changes.close());
+    s._closed.complete();
+  }
+
+  void dispose() {
+    unawaited(_events?.cancel());
+    for (final s in open.values) {
+      s._timer?.cancel();
+      s._unregister?.call();
+      unawaited(s._changes.close());
+    }
+    open.clear();
+  }
+}
