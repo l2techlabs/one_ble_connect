@@ -165,7 +165,8 @@ final class BleCentral {
 
   List<BleSession> get sessions;
 
-  /// Devices connected to the OS by any app. iOS requires non-empty [withServices].
+  /// Devices connected to the OS by any app. iOS requires non-empty [withServices]
+  /// (empty → BleInvalidArgument).
   Future<List<BleDevice>> systemConnectedDevices({List<BleUuid> withServices = const []});
 
   /// Android: bonded LE devices. iOS/macOS: BleNotSupported.

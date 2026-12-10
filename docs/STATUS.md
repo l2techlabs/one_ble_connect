@@ -2,21 +2,17 @@
 
 > Read first, update last. Updated after **every merged task**.
 
-**Stage:** 1 (Android + iOS) · **Phase:** 0 — Setup and spikes · **Last updated:** 2026-12-10
-**Next action:** merge #1 (T-002 → main) when its CI is green, then retarget #3, #5, #6, #7, #8 to main (#4 after #3) and merge each when CI + review are clean.
-Then set branch protection on `main` (require `verify (ubuntu-latest)`, `verify (macos-15)`).
-Phase 1 (specs) has started in parallel: capability studies #7 (Android) and #8 (iOS).
+**Stage:** 1 (Android + iOS) · **Phase:** 1 — Specs · **Last updated:** 2026-12-10
+**Next action:** finish reviews of the Phase 1 spec PRs (#10 → #11 → #12, stacked), then stop at gate G1.
+Merged so far: #1 T-002, #2 T-003, #3 T-004, #5 T-008, #7 T-101, #8 T-102, #9 T-004 follow-up.
 
-| PR | Task | Base | Review | CI |
-|---|---|---|---|---|
-| #1 | T-002 skeleton | main | approved; doc follow-ups applied | running (48434711882) |
-| #2 | T-003 CI | — | approved | **merged** into #1's branch 2026-12-10 (green: 48431806579) |
-| #3 | T-004 bench Python | t-002 | approved after fixes (applied) | gets `CI` after retarget to main |
-| #4 | T-006 spike b | t-004 | fixes applied | spike-b green (48431971885, 48432001588) |
-| #5 | T-008 ADRs | t-002 | fixes applied | gets `CI` after retarget |
-| #6 | T-005 spike a | t-002 | fixes applied (iOS simulator job added) | spike-a running (48433036585) |
-| #7 | T-101 Android study | t-002 | changes requested → author fixing | docs only |
-| #8 | T-102 iOS study | t-002 | changes requested → author fixing | docs only |
+| PR | Task | Base | State |
+|---|---|---|---|
+| #4 | T-006 spike b | main | open, CI green |
+| #6 | T-005 spike a | main | open (Android pass, iOS blocked), CI green with one cancelled run |
+| #10 | T-103 API spec + behaviour | main | open, in review, CI green |
+| #11 | T-105 conformance + board | t-103-api-spec | open, review round 2 fixes applied, CI green |
+| #12 | T-106 task breakdown | t-105-conformance | open, CI green |
 
 ## Phase 0 tasks
 
@@ -70,9 +66,9 @@ Scenario groups: `docs/spec/conformance.md`.
 | Bonding, bonded devices (`security`) | ⬜ | ⬜ | ⬜ (bond, bondedDevices, removeBond ➖) |
 | L2CAP client (`l2cap`) | ⬜ | ⬜ | ⬜ |
 | L2CAP publish (`l2cap.publish`) | ⬜ | ⬜ | ⬜ |
-| Background, restoration (`background`) | ⬜ | ⬜ | ⬜ |
+| Background, restoration (`background`) | ⬜ | ⬜ | ⬜ (foreground service ➖) |
 | Accessory picker (`accessory`) | ⬜ | ⬜ | ⬜ |
-| GATT server (`peripheral`) | ⬜ | ⬜ | ⬜ |
+| GATT server (`peripheral`) | ⬜ | ⬜ | ⬜ (indication confirm ➖) |
 | Advertising (`peripheral.advertise`) | ⬜ | ⬜ | ⬜ (name + UUIDs only) |
 | Scan response (`peripheral.advertise.scanResponse`) | ⬜ | ⬜ | ➖ |
 | Multiple advertising sets (`peripheral.advertise.multipleSets`) | ⬜ | ⬜ | ➖ |
