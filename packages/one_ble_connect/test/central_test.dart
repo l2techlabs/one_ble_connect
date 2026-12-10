@@ -863,6 +863,19 @@ void main() {
       await s.sub.cancel();
     });
 
+    group('duplicateWindow zero or negative → BleInvalidArgument before any native call', () {
+      for (final w in const [Duration.zero, Duration(milliseconds: -1)]) {
+        test('$w', () async {
+          platform.state = PlatformAdapterState.poweredOff;
+          await expectLater(
+            central.scan(options: ScanOptions(duplicateWindow: w)),
+            emitsInOrder(<Object>[emitsError(isA<BleInvalidArgument>()), emitsDone]),
+          );
+          expect(platform.calls.where((x) => x.contains('Scan')), isEmpty);
+        });
+      }
+    });
+
     test('a device left out by the filters is not remembered; a new scan starts fresh', () async {
       final s = listen(central.scan(filters: const [ScanFilter(name: 'x')]));
       await pumpEventQueue();
@@ -1032,6 +1045,75 @@ void main() {
         startStop(async, 7);
         expect(nativeStarts(), 7);
       });
+    });
+
+    test('waits for the maxStarts-th newest start + window, not the oldest', () {
+      run((async) {
+        for (var t = 0; t < 5; t++) {
+          at(async, Duration(seconds: t));
+          startStop(async, 1);
+        }
+        final s = listen(
+          central.scan(options: const ScanOptions(throttleGuard: ScanThrottleGuard(maxStarts: 2))),
+        );
+        async.flushMicrotasks();
+        expect(nativeStarts(), 5);
+        at(async, const Duration(seconds: 33) - const Duration(microseconds: 1));
+        expect(nativeStarts(), 5, reason: 'the 4th start (t=3 s) is still in the window');
+        at(async, const Duration(seconds: 33));
+        expect(nativeStarts(), 6);
+        unawaited(s.sub.cancel());
+        async.flushMicrotasks();
+      });
+    });
+
+    group('platform word of osVersion (trimmed, lower case; unknown → guard on)', () {
+      final cases = {
+        '': true,
+        'Android 34': true,
+        '  android 34 ': true,
+        'android-34': true,
+        'ios 18.2': false,
+        ' iOS 18.2': false,
+        'tizen 7': true,
+      };
+      cases.forEach((os, guarded) {
+        test('"$os" → guard ${guarded ? 'on' : 'off'}', () {
+          run((async) {
+            platform.osVersion = os;
+            startStop(async, 5);
+            final s = listen(central.scan());
+            async.flushMicrotasks();
+            expect(nativeStarts(), guarded ? 5 : 6);
+            unawaited(s.sub.cancel());
+            async.flushMicrotasks();
+          });
+        });
+      });
+
+      for (final (os, warns) in const [
+        ('', true),
+        ('android-34', true),
+        ('tizen 7', true),
+        ('Android 34', false),
+        ('ios 18.2', false),
+      ]) {
+        test('"$os": ${warns ? 'one warning' : 'no warning'} over several scans', () {
+          run((async) {
+            final logs = <BleLogRecord>[];
+            final logSub = BleAdapter.instance.logs.listen(logs.add);
+            platform.osVersion = os;
+            startStop(async, 3);
+            async.flushMicrotasks();
+            expect(
+              logs.where((l) => l.level == BleLogLevel.warning && l.message.contains('osVersion')),
+              hasLength(warns ? 1 : 0),
+            );
+            unawaited(logSub.cancel());
+            async.flushMicrotasks();
+          });
+        });
+      }
     });
 
     test(

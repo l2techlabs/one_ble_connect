@@ -12,6 +12,12 @@ Future<void> fiveScans() async {
   }
 }
 
+/// Non-F targets: one full guard window (30 s) idle first, so scan starts of earlier scenarios
+/// are out of the window and only this scenario's starts count. F starts each scenario fresh.
+Future<void> idleThrottleWindow(ScenarioContext ctx) async {
+  if (ctx.fake == null) await Future<void>.delayed(const Duration(seconds: 30));
+}
+
 /// scan.throttle.wait — Android: the 6th scan start within 30 s waits (default guard `wait`, D-7):
 /// the stream stays open and empty, `isScanning` stays `false`, and the native start happens once
 /// the first start left the 30 s window; then results arrive (B-SC-5). On F the delay is exact, and
@@ -21,6 +27,7 @@ final Scenario scanThrottleWait = Scenario(
   rules: const ['B-SC-5'],
   targets: const {TargetKind.f, TargetKind.e},
   run: (ctx) async {
+    await idleThrottleWindow(ctx);
     final t0 = ctx.now();
     await fiveScans();
     final sixth = record(BleCentral.instance.scan());

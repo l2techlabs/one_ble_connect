@@ -91,13 +91,15 @@ final class ScanOptions {
   /// Every report (true) or a device once until its data changes (false).
   final bool allowDuplicates;
 
-  /// With [allowDuplicates] false: report a device again after this long.
+  /// With [allowDuplicates] false: report a device again after this long. Must be positive
+  /// (`BleInvalidArgument` otherwise); null = no window.
   final Duration? duplicateWindow;
 
   /// Legacy advertisements only; `BleNotSupported` where `capabilities.legacyOnlyScan` is false.
   final bool legacyOnly;
 
-  /// PHY to scan on; non-`all` where unsupported → `BleNotSupported`.
+  /// PHY to scan on; non-`all` where unsupported → `BleNotSupported`: `le1M` needs
+  /// `capabilities.legacyOnlyScan` (the same Android 26+ API), `leCoded` `capabilities.codedPhyScan`.
   final ScanPhy phy;
 
   /// Android scan throttle guard (D-7).

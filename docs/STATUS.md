@@ -119,7 +119,11 @@ Fake "—" = no F scenario (needs a radio). Background and accessory have F scen
 plumbing only (stop/disable/list/remove); the behaviour itself is checked on P/M.
 
 ## Real-phone runs owed before the next gate (automated, need hardware)
-_None yet._
+Observation items (T-205b review; check during the real-phone runs, once native scanning exists):
+1. De-dup (B-SC-4) with a peer whose reports alternate ADV and SCAN_RSP: does the core see the
+   data change on every report (and emit each one)? If so, de-dup needs to merge ADV + SCAN_RSP.
+2. Android OS scan throttle vs the D-7 default guard (5 starts / 30 s): does a 6th start made
+   just after the guard allows it ever get `SCAN_FAILED_SCANNING_TOO_FREQUENTLY` (margin too thin)?
 
 ## Manual checks for the maintainer (batched per pre-release gate)
 _None yet._

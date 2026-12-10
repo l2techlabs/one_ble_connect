@@ -19,6 +19,7 @@ final Scenario scanThrottleFail = Scenario(
   rules: const ['B-SC-5'],
   targets: const {TargetKind.f, TargetKind.e},
   run: (ctx) async {
+    await idleThrottleWindow(ctx);
     final t0 = ctx.now();
     await fiveScans();
     final sixth = record(BleCentral.instance.scan(options: _fail));

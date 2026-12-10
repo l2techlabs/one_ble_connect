@@ -59,7 +59,8 @@ final class BleCapabilities {
   /// Scanning on LE Coded is possible.
   final bool codedPhyScan;
 
-  /// `ScanOptions.legacyOnly` can be honoured.
+  /// `ScanOptions.legacyOnly` can be honoured; also gates `ScanOptions.phy` `le1M` (the same
+  /// Android 26+ API; iOS cannot choose a PHY).
   final bool legacyOnlyScan;
 
   /// `Advertisement.rawBytes` is available.
@@ -196,15 +197,16 @@ final class BleCapabilities {
 /// (peripheral role, L2CAP, background, accessory; T-201b/c) stay unsupported.
 BleCapabilities capabilitiesFromPlatform(PlatformCapabilities p) {
   final c = _fromPlatform(p);
-  _platforms[c] = p.osVersion.split(' ').first;
+  _platforms[c] = p.osVersion.trim().toLowerCase().split(RegExp(r'\s+')).first;
   return c;
 }
 
 final Expando<String> _platforms = Expando('platform');
 
 /// Internal: the platform word of the bridge's `osVersion` ("android", "ios") these capabilities
-/// came from, for platform-specific core behaviour (e.g. the Android scan throttle guard).
-/// Not part of the public API; empty for capabilities not built from the bridge.
+/// came from, for platform-specific core behaviour (e.g. the Android scan throttle guard):
+/// trimmed, lower case, up to the first whitespace ("Android 34" → "android", "android-34" →
+/// "android-34"). Not part of the public API; empty for capabilities not built from the bridge.
 @internal
 String platformOf(BleCapabilities c) => _platforms[c] ?? '';
 

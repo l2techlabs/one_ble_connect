@@ -51,10 +51,12 @@ final class BleCentral {
   /// Duplicates (B-SC-4): with `allowDuplicates` false the core emits a device once, then again
   /// only when its advertisement data changes (any [Advertisement] field except the PHYs; RSSI is
   /// not data) or, with `duplicateWindow`, once that long passed since it was last emitted. With a
-  /// `duplicateWindow` the OS is asked for every report (iOS coalesces otherwise).
+  /// `duplicateWindow` the OS is asked for every report (iOS coalesces otherwise). A zero or
+  /// negative `duplicateWindow` is a [BleInvalidArgument] (null means no window).
   ///
-  /// Throttle guard (B-SC-5, D-7): on Android only (the platform that limits scan starts; the core
-  /// reads the platform from the bridge, iOS has no such limit) the core counts native scan starts,
+  /// Throttle guard (B-SC-5, D-7): on Android (the platform that limits scan starts; the core
+  /// reads the platform from the bridge and keeps the guard on for an unknown one, iOS has no such
+  /// limit) the core counts native scan starts,
   /// of every scan, in a sliding `throttleGuard.window`. A start that would exceed `maxStarts`
   /// waits until allowed (`wait`: the stream stays open and empty; `timeout` still counts) or fails
   /// with [BleScanThrottled] and its `retryAfter` (`fail`). A zero window turns it off;
@@ -199,6 +201,25 @@ final class _CentralCore {
     if (_starts.length > _keep) _starts.removeRange(0, _starts.length - _keep);
   }
 
+  bool _warnedPlatform = false;
+
+  /// Whether the platform limits scan starts (B-SC-5). Fail safe: on unless the platform word of
+  /// `osVersion` is a known platform without that limit ("ios"; "macos" joins in Stage 2). An
+  /// unknown or empty word is logged at warning once.
+  bool _limitsScanStarts(BleCapabilities caps) {
+    final word = platformOf(caps);
+    if (word == 'ios') return false;
+    if (word != 'android' && !_warnedPlatform) {
+      _warnedPlatform = true;
+      coreLogger.log(
+        BleLogLevel.warning,
+        _category,
+        () => 'unknown platform "$word" in osVersion: the scan throttle guard stays on',
+      );
+    }
+    return true;
+  }
+
   void _setScanning(bool v) {
     if (_disposed || v == scanning) return;
     scanning = v;
@@ -235,7 +256,8 @@ final class _CentralCore {
       if (s.ended) return;
       // B-SC-5: Android only, the platform that limits scan starts (see scan()).
       final guard = options.throttleGuard;
-      while (platformOf(caps) == 'android') {
+      final limited = _limitsScanStarts(caps);
+      while (limited) {
         final wait = _throttled(guard);
         if (wait == null) break;
         if (guard.onExceeded == ThrottleAction.fail) throw BleScanThrottled(retryAfter: wait);
@@ -352,6 +374,11 @@ void _check(BleCapabilities caps, List<_Matcher> filters, ScanOptions options) {
       requireSupported(caps.legacyOnlyScan, 'ScanOptions.phy le1M');
     case ScanPhy.leCoded:
       requireSupported(caps.codedPhyScan, 'ScanOptions.phy leCoded');
+  }
+  if (options.duplicateWindow case final w? when w <= Duration.zero) {
+    throw BleInvalidArgument(
+      message: 'ScanOptions.duplicateWindow must be positive (null = no window), got $w',
+    );
   }
   final guard = options.throttleGuard;
   if (guard.maxStarts < 1 || guard.window.isNegative) {
