@@ -18,7 +18,7 @@ No macOS, web, Windows or Linux code. Do not start Stage 2 or the showcase app. 
 5. Review by a **fresh-context subagent**: give it the diff, the task file and the spec — not your reasoning. Fix findings.
 6. Merge when: CI green, review clean, and for native changes the automated tests have passed on the Android emulator (with the Bumble peer where BLE is involved) and, for iOS, at least built (and unit-tested once XCTest runs in `tool/verify`; the iOS simulator has no Bluetooth). Real-phone runs and manual checks go to the lists in `docs/STATUS.md` and are done in one batch before each pre-release gate.
    (Maintainer, 2026-12-10: implement first without real devices; use emulator/simulator.)
-Keep PRs under ~500 changed lines (generated code excluded). Update STATUS after **every merged task**, not just at session end.
+Keep PRs under ~500 changed lines (generated code excluded). Update STATUS after **every merged task**, not just at session end: set the task header to `Status: done` and refresh the **Progress** line (tasks done / total, %). Honour pause points the maintainer sets in STATUS.
 Agent worktrees: an agent works only on its own branch in its worktree; remove the worktree as soon as its branch is pushed; never check out or reset a branch that another worktree has checked out.
 Keep going task to task and phase to phase. If blocked on the maintainer or hardware: note it in STATUS "Blocked", say once what you need, move to unblocked work. Batch requests for things only the maintainer can do (Xcode signing, permission/pairing dialogs, plugging in hardware).
 Android and iOS halves of a phase may run in parallel in separate git worktrees.

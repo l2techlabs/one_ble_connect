@@ -3,7 +3,9 @@
 > Read first, update last. Updated after **every merged task**.
 
 **Stage:** 1 (Android + iOS) · **Phase:** 2 — Pure-Dart core (G1 approved 2026-12-10) · **Last updated:** 2026-12-10
-**Next action:** Phase 2 — T-207 (operation queue) in review (branch t-207-op-queue); then T-208a (discovery, logical handles) and T-212a. fake_async approved 2026-12-10.
+**Progress:** 25 / 119 tasks done (21 %) · Stage 1 · counted from `docs/tasks/T-*.md` headers (`Status: done`).
+**Pause point (maintainer, 2026-12-10):** stop at 25 % (30 tasks) — finish T-207 and the next GATT tasks, update this file, stop. Resume with "Continue Stage 1".
+**Next action:** T-208a (GATT discovery + logical handles); then T-208b, T-208c, T-209, T-212a until the 25 % pause point.
 `main` is protected: both `verify` checks required.
 
 | PR | Task | State |
@@ -28,8 +30,9 @@
 | #22 | T-205a scanning | merged |
 | #23 | T-205b scanning de-dup, throttle guard | merged |
 | #24 | T-206a sessions: connect, cancel, state machine | merged |
-| #25 | T-206b central: sessions, system devices, connection events | merged |
-| — | T-207 per-session operation queue (branch t-207-op-queue) | in review |
+| #25 | T-206b central: system devices, connection events | merged |
+| #26 | T-207 operation queue | merged |
+| #27 | STATUS progress tracker | merged |
 
 ## Phase 0 tasks
 
@@ -69,8 +72,8 @@
 | T-205a | Core · Scanning: single scan, timeout, filters, advertisement | done (#22) |
 | T-205b | Core · Scanning: de-dup, throttle guard, failures, options | done (#23) |
 | T-206a | Core · Sessions: connect, cancel, state machine | done (#24) |
-| T-206b | Core · Central: sessions list, system-connected and known devices, connection events | done (#25) |
-| T-207 | Core · Per-session operation queue, timeouts, busy retry | in review (queue.* and `connect.peerDisconnect` moved to T-208b) |
+| T-206b | Core · Central: sessions list, system-connected and known devices, connection events | done (#25; ADR-0011) |
+| T-207 | Core · Per-session operation queue | done (#26; queue.* scenarios moved to T-208b) |
 
 ## Blocked / needed from the maintainer
 
@@ -102,10 +105,10 @@ Scenario groups: `docs/spec/conformance.md`.
 | Request enable (`adapter.requestEnable`) | 🟩 | ⬜ | ➖ |
 | Scan with filters (`scan`) | 🟩 (every F scan scenario) | ⬜ | ⬜ (address filter ➖) |
 | Extended-advertising scan (`scan.extended`) | — | ⬜ | ⬜ (automatic) |
-| System devices and connection events (`central`) | 🟩 (T-206b: `central.sessions`, `systemConnected`, `knownDevices`, `systemConnectionEvents`, `systemConnectionEvents.oneFilter`) | ⬜ (events: CDM only) | ⬜ |
-| Connect, multi-device (`connect`) | 🟨 (12 F scenarios: T-206a, `connect.multi` T-207; `peerDisconnect` with T-208b) | ⬜ | ⬜ |
+| System devices and connection events (`central`) | 🟩 (T-206b in review: `central.sessions`, `systemConnected`, `knownDevices`, `systemConnectionEvents`, `systemConnectionEvents.oneFilter`) | ⬜ (events: CDM only) | ⬜ |
+| Connect, multi-device (`connect`) | 🟨 (11 F scenarios, T-206a; `peerDisconnect`, `multi` with T-207) | ⬜ | ⬜ |
 | Reconnect policies (`reconnect`) | ⬜ | ⬜ | ⬜ |
-| Operation queue (`queue`) | 🟨 (queue in core, unit-tested via an internal seam, T-207; scenarios need `read`/`write`, T-208b) | ⬜ | ⬜ |
+| Operation queue (`queue`) | ⬜ | ⬜ | ⬜ |
 | GATT client (`gatt`) | ⬜ | ⬜ | ⬜ (reliable write ➖) |
 | MTU, RSSI, priority, PHY (`link`) | ⬜ | ⬜ | ⬜ (priority, PHY ➖) |
 | Bonding, bonded devices (`security`) | ⬜ | ⬜ | ⬜ (bond, bondedDevices, removeBond ➖) |
