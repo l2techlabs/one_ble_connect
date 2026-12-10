@@ -1,0 +1,2 @@
+# Direct dependencies of the test bench. Locked in requirements.txt (tool/bench-setup --relock).
+bumble[android]==0.0.236  # [android] extra: grpcio + protobuf for the emulator (netsim) transport
