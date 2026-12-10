@@ -219,7 +219,7 @@ mixin _AdapterScan on _FakeState {
       t.cancel();
     }
     _scanTimers.clear();
-    _reportedOnce.clear();
+    _lastReported.clear();
   }
 
   @override
@@ -251,7 +251,10 @@ mixin _AdapterScan on _FakeState {
         !_scanFilters.any((f) => f.address == null || f.address == adv.address)) {
       return;
     }
-    if (_ios && !settings.allowDuplicates && !_reportedOnce.add(p.id.value)) return;
+    if (_ios && !settings.allowDuplicates) {
+      if (identical(_lastReported[p.id.value], adv)) return;
+      _lastReported[p.id.value] = adv;
+    }
     _scan.add(PlatformScanEvent(scanId: scanId, result: _scanResult(p)));
   }
 

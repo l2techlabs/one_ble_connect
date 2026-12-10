@@ -24,6 +24,9 @@ final class _Platform extends BlePlatform {
   /// Capability overrides (api.md §2.1 names); everything else is true.
   Map<String, bool> caps = {};
 
+  /// PlatformCapabilities.osVersion: `<platform> <version>`.
+  String osVersion = 'android 34';
+
   /// When set, startScan / stopScan complete only when the test completes these.
   Completer<void>? startGate;
   Completer<void>? stopGate;
@@ -52,12 +55,12 @@ final class _Platform extends BlePlatform {
   Future<PlatformCapabilities> getCapabilities() async {
     bool c(String name) => caps[name] ?? true;
     return PlatformCapabilities(
-      osVersion: 'test',
+      osVersion: osVersion,
       central: true,
       peripheral: true,
       requestEnable: true,
       scan: c('scan'),
-      scanModeHonoured: true,
+      scanModeHonoured: c('scanModeHonoured'),
       scanFilterAddress: c('scanFilterAddress'),
       extendedAdvertisingScan: c('extendedAdvertisingScan'),
       codedPhyScan: c('codedPhyScan'),
@@ -125,8 +128,11 @@ final class _Platform extends BlePlatform {
   int get lastScanId => starts.last.$1;
 }
 
+const String _svc = '0000fff0-0000-1000-8000-00805f9b34fb';
+
 PlatformScanResult _result(
   String id, {
+  int rssi = -50,
   String? name,
   String? localName,
   List<String> services = const [],
@@ -137,7 +143,7 @@ PlatformScanResult _result(
   deviceId: id,
   name: name,
   localName: localName,
-  rssi: -50,
+  rssi: rssi,
   timestampMicros: 1000,
   serviceUuids: services,
   solicitedServiceUuids: const [],
@@ -317,7 +323,7 @@ void main() {
         () => central.scan(options: const ScanOptions(phy: ScanPhy.leCoded)),
       ),
       'phy le1M': (
-        'extendedAdvertisingScan',
+        'legacyOnlyScan', // PHY selection needs extended scanning control (false on iOS)
         () => central.scan(options: const ScanOptions(phy: ScanPhy.le1M)),
       ),
       'address': (
@@ -516,6 +522,16 @@ void main() {
       'address not hex': const ScanFilter(address: 'AA:BB:CC:DD:EE:GG'),
       'address without colons': const ScanFilter(address: 'AABBCCDDEEFF'),
       'address with dashes': const ScanFilter(address: 'AA-BB-CC-DD-EE-FF'),
+      'service data byte above 255': ScanFilter(
+        serviceData: {
+          BleUuid.short(0xfff0): const [256],
+        },
+      ),
+      'service data byte below 0': ScanFilter(
+        serviceData: {
+          BleUuid.short(0xfff0): const [-1],
+        },
+      ),
     };
     bad.forEach((what, filter) {
       test(what, () async {
@@ -538,9 +554,14 @@ void main() {
     test('valid edge values pass', () async {
       final s = listen(
         central.scan(
-          filters: const [
-            ScanFilter(manufacturerId: 0xffff, manufacturerData: [0, 255]),
-            ScanFilter(address: 'aa:bb:cc:dd:ee:0f'),
+          filters: [
+            const ScanFilter(manufacturerId: 0xffff, manufacturerData: [0, 255]),
+            const ScanFilter(address: 'aa:bb:cc:dd:ee:0f'),
+            ScanFilter(
+              serviceData: {
+                BleUuid.parse(_svc): const [0, 255],
+              },
+            ),
           ],
         ),
       );
@@ -670,5 +691,562 @@ void main() {
     await pumpEventQueue();
     expect(s.results.map((r) => r.deviceId.value), ['b']);
     await s.sub.cancel();
+  });
+
+  group('duplicates (B-SC-4)', () {
+    Uint8List b(List<int> x) => Uint8List.fromList(x);
+
+    test('allowDuplicates false: once per device; again only when the data changes', () async {
+      final s = listen(central.scan());
+      await pumpEventQueue();
+      final id = platform.lastScanId;
+      platform
+        ..report(
+          id,
+          _result(
+            'a',
+            manufacturer: {
+              1: b([1]),
+            },
+          ),
+        )
+        ..report(
+          id,
+          _result(
+            'a',
+            manufacturer: {
+              1: b([1]),
+            },
+            rssi: -70,
+          ),
+        ) // rssi is not data
+        ..report(id, _result('b'))
+        ..report(
+          id,
+          _result(
+            'a',
+            manufacturer: {
+              1: b([2]),
+            },
+          ),
+        ) // changed
+        ..report(
+          id,
+          _result(
+            'a',
+            manufacturer: {
+              1: b([2]),
+            },
+          ),
+        )
+        ..report(
+          id,
+          _result(
+            'a',
+            manufacturer: {
+              1: b([1]),
+            },
+          ),
+        ) // changed back
+        ..report(
+          id,
+          _result(
+            'a',
+            manufacturer: {
+              1: b([1]),
+            },
+            localName: 'A',
+          ),
+        ) // name added
+        ..report(id, _result('b'));
+      await pumpEventQueue();
+      expect(s.results.map((r) => r.deviceId.value), ['a', 'b', 'a', 'a', 'a']);
+      expect(platform.starts.single.$3.allowDuplicates, isFalse);
+      await s.sub.cancel();
+    });
+
+    test('the order of map entries is not a data change', () async {
+      final s = listen(central.scan());
+      await pumpEventQueue();
+      final id = platform.lastScanId;
+      platform
+        ..report(
+          id,
+          _result(
+            'a',
+            manufacturer: {
+              1: b([1]),
+              2: b([2]),
+            },
+          ),
+        )
+        ..report(
+          id,
+          _result(
+            'a',
+            manufacturer: {
+              2: b([2]),
+              1: b([1]),
+            },
+          ),
+        );
+      await pumpEventQueue();
+      expect(s.results, hasLength(1));
+      await s.sub.cancel();
+    });
+
+    test('duplicateWindow: again once the window passed since the last emission', () {
+      fakeAsync((async) {
+        setCoreClock(async.getClock(DateTime(2026)).now);
+        final s = listen(
+          central.scan(options: const ScanOptions(duplicateWindow: Duration(seconds: 1))),
+        );
+        async.flushMicrotasks();
+        expect(
+          platform.starts.single.$3.allowDuplicates,
+          isTrue,
+          reason: 'the OS must keep reporting (iOS coalesces otherwise)',
+        );
+        final id = platform.lastScanId;
+        final at = <Duration>[];
+        s.sub.onData((r) => at.add(async.elapsed));
+        for (final ms in [0, 500, 999, 1000, 1500, 1999, 2000, 2999, 3001]) {
+          async.elapse(Duration(milliseconds: ms) - async.elapsed);
+          platform.report(id, _result('a'));
+          async.flushMicrotasks();
+        }
+        expect(at, const [
+          Duration.zero,
+          Duration(seconds: 1),
+          Duration(seconds: 2),
+          Duration(milliseconds: 3001),
+        ]);
+        unawaited(s.sub.cancel());
+        async.flushMicrotasks();
+      });
+    });
+
+    test('duplicateWindow: a data change inside the window is emitted too', () {
+      fakeAsync((async) {
+        setCoreClock(async.getClock(DateTime(2026)).now);
+        final s = listen(
+          central.scan(options: const ScanOptions(duplicateWindow: Duration(seconds: 10))),
+        );
+        async.flushMicrotasks();
+        final id = platform.lastScanId;
+        platform.report(id, _result('a'));
+        async.elapse(const Duration(seconds: 1));
+        platform.report(id, _result('a', localName: 'x'));
+        async.elapse(const Duration(seconds: 1));
+        platform.report(id, _result('a', localName: 'x'));
+        async.flushMicrotasks();
+        expect(s.results, hasLength(2));
+        unawaited(s.sub.cancel());
+        async.flushMicrotasks();
+      });
+    });
+
+    test('allowDuplicates true: every report, duplicateWindow has no effect', () async {
+      final s = listen(
+        central.scan(
+          options: const ScanOptions(allowDuplicates: true, duplicateWindow: Duration(hours: 1)),
+        ),
+      );
+      await pumpEventQueue();
+      final id = platform.lastScanId;
+      for (var i = 0; i < 3; i++) {
+        platform.report(id, _result('a'));
+      }
+      await pumpEventQueue();
+      expect(s.results, hasLength(3));
+      expect(platform.starts.single.$3.allowDuplicates, isTrue);
+      await s.sub.cancel();
+    });
+
+    group('duplicateWindow zero or negative → BleInvalidArgument before any native call', () {
+      for (final w in const [Duration.zero, Duration(milliseconds: -1)]) {
+        test('$w', () async {
+          platform.state = PlatformAdapterState.poweredOff;
+          await expectLater(
+            central.scan(options: ScanOptions(duplicateWindow: w)),
+            emitsInOrder(<Object>[emitsError(isA<BleInvalidArgument>()), emitsDone]),
+          );
+          expect(platform.calls.where((x) => x.contains('Scan')), isEmpty);
+        });
+      }
+    });
+
+    test('a device left out by the filters is not remembered; a new scan starts fresh', () async {
+      final s = listen(central.scan(filters: const [ScanFilter(name: 'x')]));
+      await pumpEventQueue();
+      var id = platform.lastScanId;
+      platform
+        ..report(id, _result('a', localName: 'y'))
+        ..report(id, _result('a', localName: 'x'));
+      await pumpEventQueue();
+      expect(s.results, hasLength(1));
+      await s.sub.cancel();
+
+      final again = listen(central.scan());
+      await pumpEventQueue();
+      id = platform.lastScanId;
+      platform.report(id, _result('a', localName: 'x'));
+      await pumpEventQueue();
+      expect(again.results, hasLength(1), reason: 'per scan');
+      await again.sub.cancel();
+    });
+  });
+
+  group('throttle guard (B-SC-5)', () {
+    int nativeStarts() => platform.calls.where((c) => c.startsWith('startScan')).length;
+
+    /// Starts and cancels [n] scans now.
+    void startStop(FakeAsync async, int n, [ScanOptions options = const ScanOptions()]) {
+      for (var i = 0; i < n; i++) {
+        final s = listen(central.scan(options: options));
+        async.flushMicrotasks();
+        expect(s.errors, isEmpty);
+        unawaited(s.sub.cancel());
+        async.flushMicrotasks();
+      }
+    }
+
+    void at(FakeAsync async, Duration t) => async.elapse(t - async.elapsed);
+
+    void run(void Function(FakeAsync async) body) => fakeAsync((async) {
+      setCoreClock(async.getClock(DateTime(2026)).now);
+      body(async);
+      expect(async.pendingTimers, isEmpty, reason: 'no wait timer left behind');
+    });
+
+    test('wait (default 5 / 30 s): the 6th start waits, stream open and empty', () {
+      run((async) {
+        startStop(async, 5);
+        expect(nativeStarts(), 5);
+        final s = listen(central.scan());
+        async.flushMicrotasks();
+        at(async, const Duration(seconds: 30) - const Duration(microseconds: 1));
+        expect(nativeStarts(), 5);
+        expect(s.errors, isEmpty);
+        expect(s.closed(), isFalse);
+        bool? scanning;
+        final sub = central.isScanning.listen((v) => scanning = v);
+        async.flushMicrotasks();
+        expect(scanning, isFalse);
+        at(async, const Duration(seconds: 30));
+        expect(nativeStarts(), 6, reason: 'allowed exactly when the oldest start left the window');
+        expect(scanning, isTrue);
+        platform.report(platform.lastScanId, _result('a'));
+        async.flushMicrotasks();
+        expect(s.results, hasLength(1));
+        unawaited(sub.cancel());
+        unawaited(s.sub.cancel());
+        async.flushMicrotasks();
+      });
+    });
+
+    test('sliding window: each start leaves it 30 s after it was made', () {
+      run((async) {
+        for (final t in [0, 10, 20, 25, 29]) {
+          at(async, Duration(seconds: t));
+          startStop(async, 1);
+        }
+        at(async, const Duration(seconds: 31));
+        startStop(async, 1); // t=0 left the window: immediate
+        expect(nativeStarts(), 6);
+        final s = listen(central.scan());
+        async.flushMicrotasks();
+        expect(nativeStarts(), 6, reason: '10, 20, 25, 29, 31 are in the window');
+        at(async, const Duration(seconds: 40) - const Duration(microseconds: 1));
+        expect(nativeStarts(), 6);
+        at(async, const Duration(seconds: 40));
+        expect(nativeStarts(), 7);
+        unawaited(s.sub.cancel());
+        async.flushMicrotasks();
+      });
+    });
+
+    test('fail: BleScanThrottled with retryAfter until a start is allowed, then close', () {
+      run((async) {
+        startStop(async, 5);
+        at(async, const Duration(seconds: 12));
+        final s = listen(
+          central.scan(
+            options: const ScanOptions(
+              throttleGuard: ScanThrottleGuard(onExceeded: ThrottleAction.fail),
+            ),
+          ),
+        );
+        async.flushMicrotasks();
+        expect(s.errors, [
+          isA<BleScanThrottled>().having(
+            (e) => e.retryAfter,
+            'retryAfter',
+            const Duration(seconds: 18),
+          ),
+        ]);
+        expect(s.closed(), isTrue);
+        expect(nativeStarts(), 5);
+        // A refused start does not count: after retryAfter a start is allowed.
+        at(async, const Duration(seconds: 30));
+        startStop(async, 1);
+        expect(nativeStarts(), 6);
+      });
+    });
+
+    test('custom budget and window; history is shared by every scan', () {
+      run((async) {
+        const options = ScanOptions(
+          throttleGuard: ScanThrottleGuard(maxStarts: 2, window: Duration(seconds: 1)),
+        );
+        startStop(async, 2, options);
+        final s = listen(central.scan(options: options));
+        async.flushMicrotasks();
+        expect(nativeStarts(), 2);
+        at(async, const Duration(seconds: 1));
+        expect(nativeStarts(), 3);
+        unawaited(s.sub.cancel());
+        async.flushMicrotasks();
+        // The default guard (5 / 30 s) counts the starts made under the custom one.
+        startStop(async, 2);
+        final f = listen(
+          central.scan(
+            options: const ScanOptions(
+              throttleGuard: ScanThrottleGuard(onExceeded: ThrottleAction.fail),
+            ),
+          ),
+        );
+        async.flushMicrotasks();
+        expect(f.errors, [
+          isA<BleScanThrottled>().having(
+            (e) => e.retryAfter,
+            'retryAfter',
+            const Duration(seconds: 29),
+          ),
+        ]);
+        expect(nativeStarts(), 5);
+      });
+    });
+
+    test('a zero window disables it', () {
+      run((async) {
+        startStop(
+          async,
+          8,
+          const ScanOptions(throttleGuard: ScanThrottleGuard(window: Duration.zero)),
+        );
+        expect(nativeStarts(), 8);
+      });
+    });
+
+    test('off on iOS (osVersion "ios …": no scan-start limit)', () {
+      run((async) {
+        platform.osVersion = 'ios 18.2';
+        startStop(async, 7);
+        expect(nativeStarts(), 7);
+      });
+    });
+
+    test('waits for the maxStarts-th newest start + window, not the oldest', () {
+      run((async) {
+        for (var t = 0; t < 5; t++) {
+          at(async, Duration(seconds: t));
+          startStop(async, 1);
+        }
+        final s = listen(
+          central.scan(options: const ScanOptions(throttleGuard: ScanThrottleGuard(maxStarts: 2))),
+        );
+        async.flushMicrotasks();
+        expect(nativeStarts(), 5);
+        at(async, const Duration(seconds: 33) - const Duration(microseconds: 1));
+        expect(nativeStarts(), 5, reason: 'the 4th start (t=3 s) is still in the window');
+        at(async, const Duration(seconds: 33));
+        expect(nativeStarts(), 6);
+        unawaited(s.sub.cancel());
+        async.flushMicrotasks();
+      });
+    });
+
+    group('platform word of osVersion (trimmed, lower case; unknown → guard on)', () {
+      final cases = {
+        '': true,
+        'Android 34': true,
+        '  android 34 ': true,
+        'android-34': true,
+        'ios 18.2': false,
+        ' iOS 18.2': false,
+        'tizen 7': true,
+      };
+      cases.forEach((os, guarded) {
+        test('"$os" → guard ${guarded ? 'on' : 'off'}', () {
+          run((async) {
+            platform.osVersion = os;
+            startStop(async, 5);
+            final s = listen(central.scan());
+            async.flushMicrotasks();
+            expect(nativeStarts(), guarded ? 5 : 6);
+            unawaited(s.sub.cancel());
+            async.flushMicrotasks();
+          });
+        });
+      });
+
+      for (final (os, warns) in const [
+        ('', true),
+        ('android-34', true),
+        ('tizen 7', true),
+        ('Android 34', false),
+        ('ios 18.2', false),
+      ]) {
+        test('"$os": ${warns ? 'one warning' : 'no warning'} over several scans', () {
+          run((async) {
+            final logs = <BleLogRecord>[];
+            final logSub = BleAdapter.instance.logs.listen(logs.add);
+            platform.osVersion = os;
+            startStop(async, 3);
+            async.flushMicrotasks();
+            expect(
+              logs.where((l) => l.level == BleLogLevel.warning && l.message.contains('osVersion')),
+              hasLength(warns ? 1 : 0),
+            );
+            unawaited(logSub.cancel());
+            async.flushMicrotasks();
+          });
+        });
+      }
+    });
+
+    test(
+      'on for Android whatever the other capabilities say (platform word, not scanModeHonoured)',
+      () {
+        run((async) {
+          platform.caps = {'scanModeHonoured': false};
+          startStop(async, 5);
+          final s = listen(central.scan());
+          async.flushMicrotasks();
+          expect(nativeStarts(), 5, reason: 'the 6th waits');
+          unawaited(s.sub.cancel());
+          async.flushMicrotasks();
+        });
+      },
+    );
+
+    test(
+      'phy le1M with extendedAdvertisingScan but no legacyOnlyScan (iOS) → BleNotSupported',
+      () async {
+        platform
+          ..osVersion = 'ios 18.2'
+          ..caps = {'legacyOnlyScan': false, 'codedPhyScan': false};
+        await expectLater(
+          central.scan(options: const ScanOptions(phy: ScanPhy.le1M)),
+          emitsInOrder(<Object>[emitsError(isA<BleNotSupported>()), emitsDone]),
+        );
+        expect(platform.calls.where((x) => x.contains('Scan')), isEmpty);
+      },
+    );
+
+    test('cancel while waiting: no native call, the wait timer is gone, slot free', () {
+      run((async) {
+        startStop(async, 5);
+        final s = listen(central.scan());
+        async.flushMicrotasks();
+        unawaited(s.sub.cancel());
+        async.flushMicrotasks();
+        expect(nativeStarts(), 5);
+        expect(platform.calls.where((c) => c == 'stopScan'), hasLength(5));
+        final again = listen(
+          central.scan(
+            options: const ScanOptions(
+              throttleGuard: ScanThrottleGuard(onExceeded: ThrottleAction.fail),
+            ),
+          ),
+        );
+        async.flushMicrotasks();
+        expect(again.errors, [isA<BleScanThrottled>()]);
+      });
+    });
+
+    test('timeout while waiting: closes normally without a native start', () {
+      run((async) {
+        startStop(async, 5);
+        final s = listen(central.scan(timeout: const Duration(seconds: 2)));
+        async.elapse(const Duration(seconds: 2));
+        expect(s.closed(), isTrue);
+        expect(s.errors, isEmpty);
+        expect(nativeStarts(), 5);
+      });
+    });
+
+    test('power off while waiting: BlePoweredOff, no native start', () {
+      run((async) {
+        startStop(async, 5);
+        final s = listen(central.scan());
+        async.flushMicrotasks();
+        platform.emit(PlatformAdapterState.poweredOff);
+        async.flushMicrotasks();
+        expect(s.errors, [isA<BlePoweredOff>()]);
+        expect(s.closed(), isTrue);
+        async.elapse(const Duration(seconds: 30));
+        expect(nativeStarts(), 5);
+      });
+    });
+
+    test('a failed native start counts as a start', () {
+      run((async) {
+        startStop(async, 4);
+        platform.startError = PlatformException(
+          code: 'x',
+          details: PlatformErrorDetails(code: PlatformErrorCode.unknown),
+        );
+        final failed = listen(central.scan());
+        async.flushMicrotasks();
+        expect(failed.errors, hasLength(1));
+        final s = listen(central.scan());
+        async.flushMicrotasks();
+        expect(nativeStarts(), 5, reason: 'the 6th waits');
+        unawaited(s.sub.cancel());
+        async.flushMicrotasks();
+      });
+    });
+
+    group('invalid settings → BleInvalidArgument before any native call', () {
+      final bad = {
+        'maxStarts 0': const ScanThrottleGuard(maxStarts: 0),
+        'negative window': const ScanThrottleGuard(window: Duration(seconds: -1)),
+      };
+      bad.forEach((what, guard) {
+        test(what, () async {
+          platform.state = PlatformAdapterState.poweredOff;
+          await expectLater(
+            central.scan(options: ScanOptions(throttleGuard: guard)),
+            emitsInOrder(<Object>[emitsError(isA<BleInvalidArgument>()), emitsDone]),
+          );
+          expect(platform.calls.where((x) => x.contains('Scan')), isEmpty);
+        });
+      });
+    });
+
+    test('native SCAN_FAILED_SCANNING_TOO_FREQUENTLY → BleScanThrottled, close', () async {
+      final s = listen(central.scan());
+      await pumpEventQueue();
+      platform.events.add(
+        PlatformScanEvent(
+          scanId: platform.lastScanId,
+          error: PlatformErrorDetails(
+            code: PlatformErrorCode.scanThrottled,
+            nativeCode: 6,
+            nativeName: 'SCAN_FAILED_SCANNING_TOO_FREQUENTLY',
+          ),
+        ),
+      );
+      await pumpEventQueue();
+      expect(s.errors, [
+        isA<BleScanThrottled>()
+            .having((e) => e.retryAfter, 'retryAfter', Duration.zero)
+            .having((e) => e.nativeCode, 'nativeCode', 6),
+      ]);
+      expect(s.closed(), isTrue);
+      expect(await central.isScanning.first, isFalse);
+    });
   });
 }

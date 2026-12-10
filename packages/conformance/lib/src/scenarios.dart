@@ -17,6 +17,7 @@ import 'scenarios/adapter_state_unknown_wait.dart';
 import 'scenarios/errors_unsupported_early.dart';
 import 'scenarios/logs_level.dart';
 import 'scenarios/scan_advertisement_parse.dart';
+import 'scenarios/scan_duplicates.dart';
 import 'scenarios/scan_filter_address.dart';
 import 'scenarios/scan_filter_device_ids.dart';
 import 'scenarios/scan_filter_manufacturer.dart';
@@ -26,9 +27,15 @@ import 'scenarios/scan_filter_or.dart';
 import 'scenarios/scan_filter_service.dart';
 import 'scenarios/scan_filter_service_data.dart';
 import 'scenarios/scan_is_scanning.dart';
+import 'scenarios/scan_mode_hint.dart';
+import 'scenarios/scan_native_failure.dart';
 import 'scenarios/scan_second_listen.dart';
 import 'scenarios/scan_single.dart';
+import 'scenarios/scan_throttle_fail.dart';
+import 'scenarios/scan_throttle_native.dart';
+import 'scenarios/scan_throttle_wait.dart';
 import 'scenarios/scan_timeout.dart';
+import 'scenarios/scan_unsupported_option.dart';
 
 /// Every registered scenario, in run order. Add one file under scenarios/ and one entry here.
 final List<Scenario> scenarios = <Scenario>[
@@ -61,5 +68,12 @@ final List<Scenario> scenarios = <Scenario>[
   scanFilterDeviceIds,
   scanFilterOr,
   scanFilterAddress,
+  scanDuplicates,
+  scanThrottleWait,
+  scanThrottleFail,
+  scanThrottleNative,
+  scanNativeFailure,
+  scanUnsupportedOption,
+  scanModeHint,
   scanAdvertisementParse,
 ];

@@ -1,10 +1,12 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:meta/meta.dart';
 import 'package:one_ble_connect_platform_interface/one_ble_connect_platform_interface.dart';
 
 import 'adapter.dart';
+import 'core/clock.dart';
 import 'core/error_mapping.dart';
 import 'core/guards.dart';
 import 'core/logger.dart';
@@ -46,8 +48,21 @@ final class BleCentral {
   /// while it is still starting. If the native scan event stream ends while the scan is open, the
   /// scan emits [BleUnknownError] and closes.
   ///
-  /// `allowDuplicates`, `duplicateWindow` and `throttleGuard` are passed on but not yet enforced by
-  /// the core (T-205b).
+  /// Duplicates (B-SC-4): with `allowDuplicates` false the core emits a device once, then again
+  /// only when its advertisement data changes (any [Advertisement] field except the PHYs; RSSI is
+  /// not data) or, with `duplicateWindow`, once that long passed since it was last emitted. With a
+  /// `duplicateWindow` the OS is asked for every report (iOS coalesces otherwise). A zero or
+  /// negative `duplicateWindow` is a [BleInvalidArgument] (null means no window).
+  ///
+  /// Throttle guard (B-SC-5, D-7): on Android (the platform that limits scan starts; the core
+  /// reads the platform from the bridge and keeps the guard on for an unknown one, iOS has no such
+  /// limit) the core counts native scan starts,
+  /// of every scan, in a sliding `throttleGuard.window`. A start that would exceed `maxStarts`
+  /// waits until allowed (`wait`: the stream stays open and empty; `timeout` still counts) or fails
+  /// with [BleScanThrottled] and its `retryAfter` (`fail`). A zero window turns it off;
+  /// `maxStarts` below 1 or a negative window is a [BleInvalidArgument]. The OS's own
+  /// `SCAN_FAILED_SCANNING_TOO_FREQUENTLY` ends the scan with [BleScanThrottled] too
+  /// (`retryAfter` zero: the OS does not say).
   Stream<ScanResult> scan({
     List<ScanFilter> filters = const [],
     ScanOptions options = const ScanOptions(),
@@ -112,16 +127,45 @@ final class _Scan {
   Timer? timer;
   void Function()? unregister;
 
+  /// The throttle wait (B-SC-5), while one runs.
+  Timer? _wait;
+  Completer<void>? _woken;
+
+  /// B-SC-4: per device, the data of its last emitted result and when it was emitted.
+  final Map<DeviceId, ({String data, DateTime at})> _emitted = {};
+
   /// The native startScan call, once made.
   Future<void>? start;
   bool started = false;
   bool ended = false;
   Future<void>? done;
 
+  /// Waits [d] on a timer that [detach] cancels (the caller re-checks [ended]).
+  Future<void> sleep(Duration d) {
+    final woken = _woken = Completer<void>();
+    _wait = Timer(d, woken.complete);
+    return woken.future;
+  }
+
+  /// Whether [r] is emitted under [o] (B-SC-4); remembers it when it is.
+  bool fresh(ScanResult r, ScanOptions o) {
+    if (o.allowDuplicates) return true;
+    final data = _data(r.advertisement);
+    final now = CoreClock.now();
+    if (_emitted[r.deviceId] case final last? when last.data == data) {
+      final window = o.duplicateWindow;
+      if (window == null || now.difference(last.at) < window) return false;
+    }
+    _emitted[r.deviceId] = (data: data, at: now);
+    return true;
+  }
+
   /// Ends it locally: no more events, timeout or power-off handler.
   void detach() {
     ended = true;
     timer?.cancel();
+    _wait?.cancel();
+    if (_woken case final w? when !w.isCompleted) w.complete();
     unregister?.call();
     unawaited(events?.cancel());
   }
@@ -137,6 +181,44 @@ final class _CentralCore {
   /// end, so no future is created outside the zone of the scan that uses it (fake time).
   Future<void>? stopped;
   bool _disposed = false;
+
+  /// Native scan start times of every scan, oldest first (B-SC-5). Only the newest `maxStarts`
+  /// decide, so it keeps the newest [_keep] (the largest `maxStarts` asked for).
+  final List<DateTime> _starts = [];
+  int _keep = const ScanThrottleGuard().maxStarts;
+
+  /// How long the next native start must wait under [g]; null = it may start now: fewer than
+  /// `maxStarts` starts in the sliding window, i.e. the `maxStarts`-th newest left it.
+  Duration? _throttled(ScanThrottleGuard g) {
+    if (g.maxStarts > _keep) _keep = g.maxStarts;
+    if (_starts.length < g.maxStarts) return null;
+    final wait = _starts[_starts.length - g.maxStarts].add(g.window).difference(CoreClock.now());
+    return wait > Duration.zero ? wait : null;
+  }
+
+  void _started() {
+    _starts.add(CoreClock.now());
+    if (_starts.length > _keep) _starts.removeRange(0, _starts.length - _keep);
+  }
+
+  bool _warnedPlatform = false;
+
+  /// Whether the platform limits scan starts (B-SC-5). Fail safe: on unless the platform word of
+  /// `osVersion` is a known platform without that limit ("ios"; "macos" joins in Stage 2). An
+  /// unknown or empty word is logged at warning once.
+  bool _limitsScanStarts(BleCapabilities caps) {
+    final word = platformOf(caps);
+    if (word == 'ios') return false;
+    if (word != 'android' && !_warnedPlatform) {
+      _warnedPlatform = true;
+      coreLogger.log(
+        BleLogLevel.warning,
+        _category,
+        () => 'unknown platform "$word" in osVersion: the scan throttle guard stays on',
+      );
+    }
+    return true;
+  }
 
   void _setScanning(bool v) {
     if (_disposed || v == scanning) return;
@@ -172,6 +254,17 @@ final class _CentralCore {
       await requireLocationServices();
       if (stopped case final f?) await f;
       if (s.ended) return;
+      // B-SC-5: Android only, the platform that limits scan starts (see scan()).
+      final guard = options.throttleGuard;
+      final limited = _limitsScanStarts(caps);
+      while (limited) {
+        final wait = _throttled(guard);
+        if (wait == null) break;
+        if (guard.onExceeded == ThrottleAction.fail) throw BleScanThrottled(retryAfter: wait);
+        coreLogger.log(BleLogLevel.info, _category, () => 'scan #${s.id} throttled: waits $wait');
+        await s.sleep(wait);
+        if (s.ended) return;
+      }
       coreLogger.log(BleLogLevel.debug, _category, () => 'startScan #${s.id}');
       s.events = p.scanEvents.listen(
         (e) {
@@ -192,7 +285,8 @@ final class _CentralCore {
               );
               return;
             }
-            if (matchers.isEmpty || matchers.any((m) => m.matches(result))) {
+            if ((matchers.isEmpty || matchers.any((m) => m.matches(result))) &&
+                s.fresh(result, options)) {
               s.controller.add(result);
             }
           }
@@ -206,6 +300,7 @@ final class _CentralCore {
           ),
         ),
       );
+      _started();
       final start = s.start = p.startScan(s.id, [
         for (final m in matchers) m.native,
       ], _settings(options));
@@ -274,10 +369,24 @@ void _check(BleCapabilities caps, List<_Matcher> filters, ScanOptions options) {
     case ScanPhy.all:
       break;
     case ScanPhy.le1M:
-      // Android: setPhy needs extended (non-legacy) scanning, API 26.
-      requireSupported(caps.extendedAdvertisingScan, 'ScanOptions.phy le1M');
+      // PHY selection: Android 26+ (setPhy / setLegacy, the same API as legacyOnly); iOS cannot
+      // choose a PHY, even though it scans extended advertising.
+      requireSupported(caps.legacyOnlyScan, 'ScanOptions.phy le1M');
     case ScanPhy.leCoded:
       requireSupported(caps.codedPhyScan, 'ScanOptions.phy leCoded');
+  }
+  if (options.duplicateWindow case final w? when w <= Duration.zero) {
+    throw BleInvalidArgument(
+      message: 'ScanOptions.duplicateWindow must be positive (null = no window), got $w',
+    );
+  }
+  final guard = options.throttleGuard;
+  if (guard.maxStarts < 1 || guard.window.isNegative) {
+    throw BleInvalidArgument(
+      message:
+          'ScanThrottleGuard needs maxStarts >= 1 and a window >= 0 '
+          '(got ${guard.maxStarts}, ${guard.window})',
+    );
   }
   for (final f in filters) {
     if (f.address != null) requireSupported(caps.scanFilterAddress, 'ScanFilter.address');
@@ -291,10 +400,13 @@ void _check(BleCapabilities caps, List<_Matcher> filters, ScanOptions options) {
     if (f.manufacturerId case final id? when id < 0 || id > 0xffff) {
       throw BleInvalidArgument(message: 'ScanFilter.manufacturerId $id is outside 0–0xFFFF');
     }
-    if ([...?data, ...?mask].any((b) => b < 0 || b > 0xff)) {
+    if ([...?data, ...?mask].any(_notByte)) {
       throw const BleInvalidArgument(
         message: 'ScanFilter.manufacturerData / manufacturerDataMask bytes must be 0–255',
       );
+    }
+    if (f.serviceData.values.any((v) => v != null && v.any(_notByte))) {
+      throw const BleInvalidArgument(message: 'ScanFilter.serviceData bytes must be 0–255');
     }
     if (data != null && f.manufacturerId == null) {
       throw const BleInvalidArgument(message: 'ScanFilter.manufacturerData needs manufacturerId');
@@ -307,13 +419,16 @@ void _check(BleCapabilities caps, List<_Matcher> filters, ScanOptions options) {
   }
 }
 
+bool _notByte(int b) => b < 0 || b > 0xff;
+
 final RegExp _address = RegExp(r'^[0-9A-Fa-f]{2}(:[0-9A-Fa-f]{2}){5}$');
 
 BleException _scanError(Object e) => toBleException(e, const ErrorContext(operation: 'scan'));
 
 PlatformScanSettings _settings(ScanOptions o) => PlatformScanSettings(
   mode: PlatformScanMode.values.byName(o.mode.name),
-  allowDuplicates: o.allowDuplicates,
+  // With a window the core must see every report to re-emit after it (B-SC-4).
+  allowDuplicates: o.allowDuplicates || o.duplicateWindow != null,
   legacyOnly: o.legacyOnly,
   phy: PlatformScanPhy.values.byName(o.phy.name),
 );
@@ -327,9 +442,7 @@ final class _Matcher {
       manufacturerId = f.manufacturerId,
       manufacturerData = _copy(f.manufacturerData),
       mask = _copy(f.manufacturerDataMask),
-      serviceData = {
-        for (final MapEntry(:key, :value) in f.serviceData.entries) key: _bytes(value),
-      },
+      serviceData = {for (final MapEntry(:key, :value) in f.serviceData.entries) key: _copy(value)},
       deviceIds = Set.of(f.deviceIds),
       address = f.address?.toUpperCase();
 
@@ -341,7 +454,7 @@ final class _Matcher {
   /// Not yet [Uint8List]: [_check] rejects values outside 0–255 instead of truncating them.
   final List<int>? manufacturerData;
   final List<int>? mask;
-  final Map<BleUuid, Uint8List?> serviceData;
+  final Map<BleUuid, List<int>?> serviceData;
   final Set<DeviceId> deviceIds;
 
   /// Upper case, as Android expects it natively.
@@ -361,7 +474,7 @@ final class _Matcher {
       manufacturerData: _bytes(manufacturerData),
       manufacturerDataMask: _bytes(mask),
       serviceDataUuid: sd?.key.value,
-      serviceData: sd?.value,
+      serviceData: _bytes(sd?.value),
       address: address,
     );
   }
@@ -386,6 +499,23 @@ final class _Matcher {
     return true;
   }
 }
+
+/// The advertisement data compared for duplicates (B-SC-4): every field but the PHYs, map entries
+/// in key order.
+String _data(Advertisement a) => jsonEncode([
+  a.localName,
+  [for (final u in a.serviceUuids) u.value],
+  [for (final u in a.solicitedServiceUuids) u.value],
+  [
+    for (final k in a.manufacturerData.keys.toList()..sort()) [k, a.manufacturerData[k]],
+  ],
+  [
+    for (final k in a.serviceData.keys.toList()..sort()) [k.value, a.serviceData[k]],
+  ],
+  a.txPowerLevel,
+  a.connectable,
+  a.rawBytes,
+]);
 
 Uint8List? _bytes(List<int>? b) => b == null ? null : Uint8List.fromList(b);
 

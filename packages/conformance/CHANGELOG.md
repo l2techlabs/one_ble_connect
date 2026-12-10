@@ -11,6 +11,9 @@
   `.or`, `.address`, `scan.advertisement.parse`, `adapter.state.unknownWait`,
   `adapter.state.unknownUnauthorized`; the scan half of `adapter.locationOff*`. The runner checks
   `isScanning` last value `false` after every scenario on every target; `ScenarioContext.now`.
+- T-205b: `scan.duplicates`, `scan.throttle.wait`, `scan.throttle.fail`, `scan.throttle.native`,
+  `scan.nativeFailure`, `scan.unsupportedOption`, `scan.mode.hint`; `scan.single` listens with
+  `allowDuplicates: true` (its "still running" check counts repeated reports, which de-dup now drops).
 
 ## 1.0.0-alpha.0
 

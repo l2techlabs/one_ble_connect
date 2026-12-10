@@ -3,7 +3,7 @@
 > Read first, update last. Updated after **every merged task**.
 
 **Stage:** 1 (Android + iOS) · **Phase:** 2 — Pure-Dart core (G1 approved 2026-12-10) · **Last updated:** 2026-12-10
-**Next action:** Phase 2 — T-205a (scanning: single scan, timeout, filters, advertisement) in review (PR #22); then T-205b (de-dup, throttle guard, failures). fake_async approved 2026-12-10.
+**Next action:** Phase 2 — T-205b (scanning: de-dup, throttle guard, failures, options) in review (branch t-205b-scan-dedup-throttle); then T-206a (sessions: connect, cancel, state machine). fake_async approved 2026-12-10.
 `main` is protected: both `verify` checks required.
 
 | PR | Task | State |
@@ -25,7 +25,8 @@
 | #19 | T-216a conformance runner | merged |
 | #20 | T-204a BleAdapter | merged |
 | #21 | T-204b permissions, prepare | merged |
-| #22 | T-205a scanning (branch t-205a-scanning) | in review (fresh-review fixes pushed) |
+| #22 | T-205a scanning | merged |
+| — | T-205b scanning de-dup, throttle guard (branch t-205b-scan-dedup-throttle) | in review |
 
 ## Phase 0 tasks
 
@@ -62,7 +63,8 @@
 | T-216a | Conformance runner + `logs.level` [F] | done (#19) |
 | T-204a | Core · BleAdapter: states, capabilities, settings | done (#20; `adapter.state.unknownWait` / `unknownUnauthorized` moved to T-205a) |
 | T-204b | Core · BleAdapter: permissions, prepare, location | done (#21; scan half of `adapter.locationOff*` moved to T-205a) |
-| T-205a | Core · Scanning: single scan, timeout, filters, advertisement | in review (#22) |
+| T-205a | Core · Scanning: single scan, timeout, filters, advertisement | done (#22) |
+| T-205b | Core · Scanning: de-dup, throttle guard, failures, options | in review |
 
 ## Blocked / needed from the maintainer
 
@@ -92,7 +94,7 @@ Scenario groups: `docs/spec/conformance.md`.
 |---|---|---|---|
 | Adapter state, permissions (`adapter`) | 🟨 (states, capabilities, settings; permissions T-204b) | ⬜ | ⬜ |
 | Request enable (`adapter.requestEnable`) | 🟩 | ⬜ | ➖ |
-| Scan with filters (`scan`) | ⬜ | ⬜ | ⬜ (address filter ➖) |
+| Scan with filters (`scan`) | 🟩 (every F scan scenario; T-205b in review) | ⬜ | ⬜ (address filter ➖) |
 | Extended-advertising scan (`scan.extended`) | — | ⬜ | ⬜ (automatic) |
 | System devices and connection events (`central`) | ⬜ | ⬜ (events: CDM only) | ⬜ |
 | Connect, multi-device (`connect`) | ⬜ | ⬜ | ⬜ |
@@ -117,7 +119,11 @@ Fake "—" = no F scenario (needs a radio). Background and accessory have F scen
 plumbing only (stop/disable/list/remove); the behaviour itself is checked on P/M.
 
 ## Real-phone runs owed before the next gate (automated, need hardware)
-_None yet._
+Observation items (T-205b review; check during the real-phone runs, once native scanning exists):
+1. De-dup (B-SC-4) with a peer whose reports alternate ADV and SCAN_RSP: does the core see the
+   data change on every report (and emit each one)? If so, de-dup needs to merge ADV + SCAN_RSP.
+2. Android OS scan throttle vs the D-7 default guard (5 starts / 30 s): does a 6th start made
+   just after the guard allows it ever get `SCAN_FAILED_SCANNING_TOO_FREQUENTLY` (margin too thin)?
 
 ## Manual checks for the maintainer (batched per pre-release gate)
 _None yet._
