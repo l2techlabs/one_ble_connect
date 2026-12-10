@@ -8,7 +8,8 @@ import 'package:fake_async/fake_async.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:one_ble_connect/one_ble_connect.dart';
-import 'package:one_ble_connect/src/session.dart' show discoveredServices, negotiatedMtu;
+import 'package:one_ble_connect/src/session.dart'
+    show discoveredServices, negotiatedMtu, sessionQueue;
 import 'package:one_ble_connect/src/testing_hooks.dart';
 import 'package:one_ble_connect_platform_interface/one_ble_connect_platform_interface.dart';
 
@@ -846,6 +847,153 @@ void main() {
         async.flushMicrotasks();
         expect(s.value!.state, SessionState.closed);
         expect(next.value!.state, SessionState.closed);
+      });
+    });
+  });
+
+  // T-207: the session's queue. Public GATT operations arrive with T-208b / T-212a; until then the
+  // tests queue native calls through the internal seam `sessionQueue`.
+  group('operation queue (B-Q-1, B-Q-2, B-Q-4, B-CN-6, B-CN-10)', () {
+    const read = BleTimeoutOperation.read;
+
+    /// A native call that never answers.
+    Future<int> never() => Completer<int>().future;
+
+    /// Records the outcome of each op in [order] when it completes.
+    void track(List<String> order, String name, Future<int> f) => unawaited(
+      f.then(
+        (_) => order.add('$name ok'),
+        onError: (Object e) => order.add('$name ${e.runtimeType}'),
+      ),
+    );
+
+    test('the post-connect MTU request and discovery are the first queued operations', () {
+      timed((async) {
+        platform.mtuGate = Completer<int>();
+        final s = _Outcome(central.connect(_a));
+        async.flushMicrotasks();
+        final queued = _Outcome(
+          sessionQueue(central.sessions.single).run('probe', () async {
+            platform.calls.add('probe');
+            return 1;
+          }, timeoutOperation: read),
+        );
+        async.flushMicrotasks();
+        expect(platform.calls.contains('probe'), isFalse, reason: 'waits for the MTU request');
+        platform.mtuGate!.complete(247);
+        async.flushMicrotasks();
+        expect(queued.value, 1);
+        expect(s.value!.state, SessionState.connected);
+        expect(platform.calls.where((c) => c != 'initialize'), [
+          'connect(${_a.value})',
+          'requestMtu(${_a.value}, 517)',
+          'probe',
+          'discoverServices(${_a.value})',
+        ]);
+        unawaited(s.value!.disconnect());
+      });
+    });
+
+    test('a GATT timeout fails the op, queued ops BleDisconnected in order, session closes', () {
+      timed((async) {
+        final s = _Outcome(
+          central.connect(
+            _a,
+            options: const ConnectOptions(operationTimeout: Duration(seconds: 3)),
+          ),
+        );
+        async.flushMicrotasks();
+        final session = s.value!;
+        final states = <SessionState>[];
+        session.states.listen(states.add);
+        platform.calls.clear();
+        final order = <String>[];
+        final q = sessionQueue(session);
+        track(order, 'a', q.run('readCharacteristic', never, timeoutOperation: read));
+        for (final n in ['b', 'c']) {
+          track(order, n, q.run(n, () async => 1, timeoutOperation: read));
+        }
+        async.elapse(const Duration(seconds: 3));
+        expect(order, ['a BleTimeout', 'b BleDisconnected', 'c BleDisconnected']);
+        expect(platform.calls, ['disconnect(${_a.value})'], reason: 'b and c never sent');
+        expect(states, [SessionState.connected, SessionState.disconnecting, SessionState.closed]);
+        expect(central.sessions, isEmpty);
+        final after = _Outcome(q.run('d', () async => 1, timeoutOperation: read));
+        async.flushMicrotasks();
+        expect(after.error, isA<BleDisconnected>().having((e) => e.id, 'id', _a));
+      });
+    });
+
+    test('a peer disconnect fails the running and queued ops with BleDisconnected, in order', () {
+      timed((async) {
+        final s = _Outcome(central.connect(_a));
+        async.flushMicrotasks();
+        final order = <String>[];
+        final q = sessionQueue(s.value!);
+        for (final n in ['a', 'b', 'c']) {
+          track(order, n, q.run(n, never, timeoutOperation: read));
+        }
+        async.flushMicrotasks();
+        platform.drop(_a.value, code: 0x13);
+        async.flushMicrotasks();
+        expect(order, ['a BleDisconnected', 'b BleDisconnected', 'c BleDisconnected']);
+        expect(s.value!.state, SessionState.closed);
+      });
+    });
+
+    test('disconnect() fails running and queued ops; ops while disconnecting are not sent', () {
+      timed((async) {
+        final s = _Outcome(central.connect(_a));
+        async.flushMicrotasks();
+        platform.disconnectGate = Completer<void>();
+        final order = <String>[];
+        final q = sessionQueue(s.value!);
+        track(order, 'a', q.run('a', never, timeoutOperation: read));
+        track(order, 'b', q.run('b', never, timeoutOperation: read));
+        async.flushMicrotasks();
+        unawaited(s.value!.disconnect());
+        async.flushMicrotasks();
+        platform.calls.clear();
+        track(
+          order,
+          'c',
+          q.run('c', () async {
+            platform.calls.add('c');
+            return 1;
+          }, timeoutOperation: read),
+        );
+        async.flushMicrotasks();
+        expect(order, isEmpty, reason: 'they fail when the session closes');
+        platform.disconnectGate!.complete();
+        async.flushMicrotasks();
+        expect(order, ['a BleDisconnected', 'b BleDisconnected', 'c BleDisconnected']);
+        expect(platform.calls, isEmpty, reason: 'c never sent');
+      });
+    });
+
+    test("one session's timeout does not touch another session's queue (B-CN-10)", () {
+      timed((async) {
+        const options = ConnectOptions(operationTimeout: Duration(seconds: 2));
+        final a = _Outcome(central.connect(_a, options: options));
+        final b = _Outcome(central.connect(_b, options: options));
+        async.flushMicrotasks();
+        final order = <String>[];
+        track(order, 'a', sessionQueue(a.value!).run('a', never, timeoutOperation: read));
+        track(
+          order,
+          'b',
+          sessionQueue(b.value!).run(
+            'b',
+            () => Future.delayed(const Duration(seconds: 3), () => 1),
+            timeoutOperation: read,
+            timeout: const Duration(seconds: 5),
+          ),
+        );
+        async.elapse(const Duration(seconds: 3));
+        expect(order, ['a BleTimeout', 'b ok']);
+        expect(a.value!.state, SessionState.closed);
+        expect(b.value!.state, SessionState.connected);
+        unawaited(b.value!.disconnect());
       });
     });
   });
