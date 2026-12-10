@@ -466,7 +466,9 @@ abstract class BleHostApi {
   // Connections. connect completes when the link is up. disconnect(id) while a connect(id) is pending
   // cancels the attempt: connect then fails with PlatformErrorCode.cancelled. disconnect is
   // idempotent. connectionEvents reports every state change, including `disconnected` after a failed
-  // or cancelled connect (the core de-duplicates against the connect result).
+  // or cancelled connect (the core de-duplicates against the connect result). On a link drop the
+  // `disconnected` connection event (with the native status) is delivered before the replies of
+  // calls in flight on that link fail with PlatformErrorCode.disconnected (one serial queue).
   @async
   void connect(String deviceId, PlatformConnectOptions options);
   @async

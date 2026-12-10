@@ -14,6 +14,10 @@
 - T-205b: `scan.duplicates`, `scan.throttle.wait`, `scan.throttle.fail`, `scan.throttle.native`,
   `scan.nativeFailure`, `scan.unsupportedOption`, `scan.mode.hint`; `scan.single` listens with
   `allowDuplicates: true` (its "still running" check counts repeated reports, which de-dup now drops).
+- T-206a: `connect.basic`, `connect.options`, `connect.states`, `connect.sameId`, `connect.timeout`,
+  `connect.cancel`, `connect.cancelNoop`, `connect.failure`, `connect.mtuFailureNonFatal`,
+  `connect.discoveryFailure`, `connect.disconnect.idempotent`, `logs.record`. `harness.cleanup` in
+  the runner also checks that `BleCentral.sessions` is empty after every scenario.
 
 ## 1.0.0-alpha.0
 

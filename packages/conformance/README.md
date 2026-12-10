@@ -28,10 +28,11 @@ T-303 / T-304.
   must assert by type itself (`await expectLater(f, throwsA(isA<BleTimeout>()))`); catching an
   error without asserting its type is a review reject.
 - **harness.cleanup** — on every target, checked by the runner through the public API right
-  after the body (also when it threw): `isScanning` last value `false`. On F the target adds: no
-  peripheral still connected and no pending timer (a running scan reports on a timer); the fake's
-  native scan-throttle windows (30 s per scan start) do not count. Open sessions and advertising
-  join the runner's checks when the core has them (T-206a, T-215b).
+  after the body (also when it threw): `isScanning` last value `false` and no open session in
+  `BleCentral.sessions` (one still connecting counts: a session is listed from its `connect` call
+  until `closed`). On F the target adds: no peripheral still connected and no pending timer (a
+  running scan reports on a timer); the fake's native scan-throttle windows (30 s per scan start)
+  do not count. Advertising joins the runner's checks when the core has it (T-215b).
   `isScanning` turns `true` only once the native start completed, so a scan the body left
   listening but still starting (waiting for the radio, location or an earlier stop) reads
   `false` here and is not reported by this check; on F the pending-timer check may still catch

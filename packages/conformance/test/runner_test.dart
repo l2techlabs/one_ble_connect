@@ -222,6 +222,38 @@ void main() {
       expect(r, _failed('uncaught BleException'));
     });
 
+    test('an open BleSession fails on sessions (runner check, any target)', () async {
+      final r = await _runOne(
+        _scenario('self.openSession', (ctx) async {
+          await BleCentral.instance.connect(ctx.fake!.peripherals.single.id);
+        }),
+      );
+      expect(r, _failed('harness.cleanup: open session to fake-obc-conf (connected)'));
+    });
+
+    test('a session still connecting fails on sessions, also after a body that throws', () async {
+      final r = await _runOne(
+        _scenario('self.connectingSession', (ctx) async {
+          final peer = ctx.fake!.peripherals.single..advertising = false;
+          unawaited(BleCentral.instance.connect(peer.id).then((_) {}, onError: (Object _) {}));
+          await Future<void>.delayed(const Duration(seconds: 1));
+          throw const BlePoweredOff();
+        }),
+      );
+      expect(r, _failed('harness.cleanup: open session to fake-obc-conf (connecting)'));
+      expect(r, _failed('uncaught BleException'));
+    });
+
+    test('a disconnected BleSession passes', () async {
+      final r = await _runOne(
+        _scenario('self.closedSession', (ctx) async {
+          final s = await BleCentral.instance.connect(ctx.fake!.peripherals.single.id);
+          await s.disconnect();
+        }),
+      );
+      expect(r.outcome, Outcome.pass, reason: r.reasons.join('\n'));
+    });
+
     test('a public scan that is cancelled passes', () async {
       final r = await _runOne(
         _scenario('self.publicScanTidy', (ctx) async {
