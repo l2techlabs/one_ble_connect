@@ -97,6 +97,42 @@ void main() {
     });
   });
 
+  test('a late error after the timeout is swallowed (no unhandled error)', () {
+    fakeAsync((async) {
+      final c = Completer<int>();
+      final results = <Object>[];
+      unawaited(
+        withTimeout(
+          c.future,
+          const Duration(seconds: 1),
+          () => const BleBusy(),
+        ).then(results.add, onError: results.add),
+      );
+      async.elapse(const Duration(seconds: 1));
+      c.completeError(StateError('late'));
+      async.flushMicrotasks();
+      expect(results, [isA<BleBusy>()]);
+    });
+  });
+
+  test('if onTimeout throws, the result fails with that error', () {
+    fakeAsync((async) {
+      Object? error;
+      unawaited(
+        withTimeout<int>(
+          Completer<int>().future,
+          const Duration(seconds: 1),
+          () => throw StateError('x'),
+        ).catchError((Object e) {
+          error = e;
+          return 0;
+        }),
+      );
+      async.elapse(const Duration(seconds: 1));
+      expect(error, isA<StateError>());
+    });
+  });
+
   test('delay waits exactly on the fake clock', () {
     fakeAsync((async) {
       var done = false;

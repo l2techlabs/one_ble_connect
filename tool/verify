@@ -53,6 +53,12 @@ if [ "$STALE" -ne 0 ]; then
   exit 1
 fi
 
+step "core reads time only through CoreClock"
+if grep -rn --include='*.dart' -e 'DateTime.now' -e 'Stopwatch(' packages/one_ble_connect/lib | grep -v 'lib/src/core/clock.dart'; then
+  echo "use CoreClock.now / withTimeout / delay instead (api.md §10)" >&2
+  exit 1
+fi
+
 step "analyze"
 flutter analyze --fatal-infos
 

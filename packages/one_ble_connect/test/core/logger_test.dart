@@ -75,6 +75,20 @@ void main() {
     });
   });
 
+  test('a listener may log from inside its handler (no re-entrancy error)', () async {
+    logger.level = BleLogLevel.info;
+    final got = <String>[];
+    final sub = logger.records.listen((r) {
+      got.add(r.message);
+      if (r.message == 'first') logger.log(BleLogLevel.info, 't', () => 'from listener');
+    });
+    logger.log(BleLogLevel.info, 't', () => 'first');
+    logger.log(BleLogLevel.info, 't', () => 'second');
+    await pumpEventQueue();
+    expect(got, ['first', 'second', 'from listener']);
+    await sub.cancel();
+  });
+
   test('logging with no listener is a no-op, not an error', () {
     logger.level = BleLogLevel.trace;
     expect(() => logger.log(BleLogLevel.info, 'scan', () => 'x'), returnsNormally);

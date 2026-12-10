@@ -14,10 +14,16 @@ abstract final class CoreClock {
 
 /// Completes like [future], or fails with [onTimeout] after exactly [after]. A completion that
 /// arrives after the timeout is ignored. The timer is cancelled when [future] completes first.
+/// A timeout does not cancel the underlying operation; the caller must do that.
 Future<T> withTimeout<T>(Future<T> future, Duration after, BleException Function() onTimeout) {
   final result = Completer<T>();
   final timer = Timer(after, () {
-    if (!result.isCompleted) result.completeError(onTimeout());
+    if (result.isCompleted) return;
+    try {
+      result.completeError(onTimeout(), StackTrace.current);
+    } catch (error, stack) {
+      result.completeError(error, stack);
+    }
   });
   unawaited(
     future.then(
@@ -34,7 +40,8 @@ Future<T> withTimeout<T>(Future<T> future, Duration after, BleException Function
   return result.future;
 }
 
-/// Waits [duration] on a [Timer] (fake-time aware).
+/// Waits [duration] on a [Timer] (fake-time aware). Not cancellable; reconnect backoff (T-211)
+/// needs a cancellable variant.
 Future<void> delay(Duration duration) {
   final done = Completer<void>();
   Timer(duration, done.complete);
