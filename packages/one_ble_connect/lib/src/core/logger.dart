@@ -5,6 +5,9 @@ import '../model/identifiers.dart';
 import '../model/log_record.dart';
 import 'clock.dart';
 
+/// The core's one logger, behind `BleAdapter.logs` / `logLevel`. `resetCore` restores its level.
+final BleLogger coreLogger = BleLogger();
+
 /// The core's log pipeline (api.md §9, behavior.md B-LG-1). In-process only: records go to the
 /// [records] stream and nowhere else. Delivery is asynchronous (in order, timestamped at log time),
 /// so a listener may log or call BLE APIs from its handler without re-entering the core.

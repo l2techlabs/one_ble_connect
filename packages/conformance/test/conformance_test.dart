@@ -36,7 +36,20 @@ void main() {
   });
 
   test('Phase 2 scenarios are registered', () {
-    expect(scenarios.map((s) => s.id), contains('logs.level'));
+    expect(
+      scenarios.map((s) => s.id),
+      containsAll([
+        'logs.level',
+        'adapter.state.initial',
+        'adapter.state.getter',
+        'adapter.state.iosResetting',
+        'adapter.capabilities.refresh',
+        'adapter.capabilities.values',
+        'adapter.requestEnable',
+        'adapter.openSettings',
+        'errors.unsupportedEarly',
+      ]),
+    );
   });
 
   group('F', () {
