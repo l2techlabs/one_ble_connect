@@ -27,6 +27,23 @@ final Scenario scanFilterServiceData = Scenario(
       onF: {fakePeer},
       reason: 'value aa bb',
     );
+    // A shorter value is a prefix: the peer (aa bb) and the decoy (aa cc) both pass; an exact match
+    // would leave both out.
+    expectFound(
+      ctx,
+      await scanFor(
+        filters: [
+          ScanFilter(
+            serviceData: {
+              peerServiceData: const [0xaa],
+            },
+          ),
+        ],
+      ),
+      (r) => startsWith(data(r), [0xaa]),
+      onF: {fakePeer, decoyPrefix},
+      reason: 'prefix aa',
+    );
     expectFound(
       ctx,
       await scanFor(

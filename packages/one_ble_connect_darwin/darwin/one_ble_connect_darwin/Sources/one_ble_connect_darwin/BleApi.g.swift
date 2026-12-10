@@ -605,6 +605,8 @@ struct PlatformCapabilities: Hashable, CustomStringConvertible {
 /// Generated class from Pigeon that represents data sent in messages.
 struct PlatformScanFilter: Hashable, CustomStringConvertible {
   var serviceUuids: [String]
+  /// Not sent by the core (always null); name filtering is Dart-side, because the core compares the
+  /// local name, else the OS-cached name, and a native name filter may compare only one of them.
   var name: String? = nil
   var manufacturerId: Int64? = nil
   var manufacturerData: FlutterStandardTypedData? = nil

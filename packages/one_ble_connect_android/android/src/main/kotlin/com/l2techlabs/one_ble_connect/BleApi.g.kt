@@ -730,6 +730,10 @@ data class PlatformCapabilities (
  */
 data class PlatformScanFilter (
   val serviceUuids: List<String>,
+  /**
+   * Not sent by the core (always null); name filtering is Dart-side, because the core compares the
+   * local name, else the OS-cached name, and a native name filter may compare only one of them.
+   */
   val name: String? = null,
   val manufacturerId: Long? = null,
   val manufacturerData: ByteArray? = null,

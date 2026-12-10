@@ -385,7 +385,7 @@ void main() {
     expect(filters, hasLength(2));
     final f = filters.first;
     expect(f.serviceUuids, [BleUuid.short(0x180d).value]);
-    expect(f.name, 'n');
+    expect(f.name, isNull, reason: 'name is filtered in Dart only (localName ?? cached name)');
     expect(f.manufacturerId, 0x59);
     expect(f.manufacturerData, [1, 2]);
     expect(f.manufacturerDataMask, [0xff, 0x0f]);
@@ -503,6 +503,19 @@ void main() {
         manufacturerData: [1, 2],
         manufacturerDataMask: [1],
       ),
+      'data byte above 255': const ScanFilter(manufacturerId: 1, manufacturerData: [256]),
+      'data byte below 0': const ScanFilter(manufacturerId: 1, manufacturerData: [-1]),
+      'mask byte above 255': const ScanFilter(
+        manufacturerId: 1,
+        manufacturerData: [1],
+        manufacturerDataMask: [0x100],
+      ),
+      'company id above 0xFFFF': const ScanFilter(manufacturerId: 0x10000),
+      'company id below 0': const ScanFilter(manufacturerId: -1),
+      'address not 6 pairs': const ScanFilter(address: 'AA:BB:CC:DD:EE'),
+      'address not hex': const ScanFilter(address: 'AA:BB:CC:DD:EE:GG'),
+      'address without colons': const ScanFilter(address: 'AABBCCDDEEFF'),
+      'address with dashes': const ScanFilter(address: 'AA-BB-CC-DD-EE-FF'),
     };
     bad.forEach((what, filter) {
       test(what, () async {
@@ -512,6 +525,28 @@ void main() {
         );
         expect(platform.calls.where((x) => x.contains('Scan')), isEmpty);
       });
+    });
+
+    test('checked before the radio: BleInvalidArgument even with the adapter off', () async {
+      platform.state = PlatformAdapterState.poweredOff;
+      await expectLater(
+        central.scan(filters: const [ScanFilter(address: 'nope')]),
+        emitsInOrder(<Object>[emitsError(isA<BleInvalidArgument>()), emitsDone]),
+      );
+    });
+
+    test('valid edge values pass', () async {
+      final s = listen(
+        central.scan(
+          filters: const [
+            ScanFilter(manufacturerId: 0xffff, manufacturerData: [0, 255]),
+            ScanFilter(address: 'aa:bb:cc:dd:ee:0f'),
+          ],
+        ),
+      );
+      await pumpEventQueue();
+      expect(s.errors, isEmpty);
+      await s.sub.cancel();
     });
   });
 
@@ -555,6 +590,85 @@ void main() {
     await pumpEventQueue();
     expect(again.errors, isEmpty);
     await again.sub.cancel();
+    await s.sub.cancel();
+  });
+  test('power off while waiting for the earlier stop: BlePoweredOff, no startScan', () async {
+    final a = listen(central.scan());
+    await pumpEventQueue();
+    platform.stopGate = Completer<void>();
+    final cancelled = a.sub.cancel();
+    final b = listen(central.scan());
+    await pumpEventQueue();
+    platform.emit(PlatformAdapterState.poweredOff);
+    await pumpEventQueue();
+    platform.stopGate!.complete();
+    await cancelled;
+    await pumpEventQueue();
+    expect(b.errors, [isA<BlePoweredOff>()]);
+    expect(b.closed(), isTrue);
+    expect(platform.calls.where((c) => c.startsWith('startScan')), ['startScan(1)']);
+    expect(await central.isScanning.first, isFalse);
+  });
+
+  test('a malformed native result is logged at warning and dropped (B-ER-1)', () async {
+    final logs = <BleLogRecord>[];
+    final logSub = BleAdapter.instance.logs.listen(logs.add);
+    final s = listen(central.scan());
+    await pumpEventQueue();
+    final id = platform.lastScanId;
+    platform
+      ..report(id, _result('bad', services: const ['not-a-uuid']))
+      ..report(id, _result('good'));
+    await pumpEventQueue();
+    expect(s.results.map((r) => r.deviceId.value), ['good']);
+    expect(s.errors, isEmpty);
+    expect(s.closed(), isFalse);
+    expect(logs.where((l) => l.level == BleLogLevel.warning && l.category == 'scan'), hasLength(1));
+    await s.sub.cancel();
+    await logSub.cancel();
+  });
+
+  test('the scan event stream ending while a scan is open: BleUnknownError, close, log', () async {
+    final logs = <BleLogRecord>[];
+    final logSub = BleAdapter.instance.logs.listen(logs.add);
+    final s = listen(central.scan());
+    await pumpEventQueue();
+    await platform.events.close();
+    await pumpEventQueue();
+    expect(s.errors, [isA<BleUnknownError>()]);
+    expect(s.closed(), isTrue);
+    expect(await central.isScanning.first, isFalse);
+    expect(logs.where((l) => l.level == BleLogLevel.warning), isNotEmpty);
+    await logSub.cancel();
+  });
+
+  test('filters are copied when scan() is called: later mutation does not leak', () async {
+    final services = [BleUuid.short(0x180d)];
+    final filters = [ScanFilter(services: services)];
+    final s = listen(central.scan(filters: filters));
+    services.clear();
+    filters.add(const ScanFilter(name: 'Late'));
+    await pumpEventQueue();
+    final (id, native, _) = platform.starts.single;
+    expect(native, hasLength(1));
+    expect(native.single.serviceUuids, [BleUuid.short(0x180d).value]);
+    platform
+      ..report(id, _result('late', localName: 'Late'))
+      ..report(id, _result('svc', services: [BleUuid.short(0x180d).value]));
+    await pumpEventQueue();
+    expect(s.results.map((r) => r.deviceId.value), ['svc']);
+    await s.sub.cancel();
+  });
+
+  test('name compares ScanResult.name: localName wins over the cached name', () async {
+    final s = listen(central.scan(filters: const [ScanFilter(name: 'B')]));
+    await pumpEventQueue();
+    final id = platform.lastScanId;
+    platform
+      ..report(id, _result('a', localName: 'A', name: 'B')) // name is 'A'
+      ..report(id, _result('b', name: 'B')); // no local name: cached 'B'
+    await pumpEventQueue();
+    expect(s.results.map((r) => r.deviceId.value), ['b']);
     await s.sub.cancel();
   });
 }

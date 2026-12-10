@@ -32,6 +32,11 @@ T-303 / T-304.
   peripheral still connected and no pending timer (a running scan reports on a timer); the fake's
   native scan-throttle windows (30 s per scan start) do not count. Open sessions and advertising
   join the runner's checks when the core has them (T-206a, T-215b).
+  `isScanning` turns `true` only once the native start completed, so a scan the body left
+  listening but still starting (waiting for the radio, location or an earlier stop) reads
+  `false` here and is not reported by this check; on F the pending-timer check may still catch
+  it (e.g. a pending `timeout`). The runner checks through the public API only, so it does not
+  look at the core's scan slot.
 - **⚑ capability gate** — a scenario with `capabilities: [...]` runs when the target's recorded
   expectation is `true`, is skipped when it is `false`, and fails when the device reports a
   different value, no expectation is recorded or the name is not an api.md §2.1 capability. On F

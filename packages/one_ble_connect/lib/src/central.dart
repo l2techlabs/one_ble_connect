@@ -30,14 +30,21 @@ final class BleCentral {
   /// stopped, and the next scan starts only after that. Closes normally at [timeout] (counted from
   /// the listen; B-SC-2).
   ///
-  /// [filters]: OR across filters, AND inside one; no filter = every device. Every filter goes to
-  /// the OS and the core re-applies all of them, so results are the same either way (B-SC-3).
+  /// [filters]: OR across filters, AND inside one; no filter = every device. They are copied when
+  /// `scan()` is called, so changing them later has no effect. Every filter goes to the OS with
+  /// what the bridge can express (no name: names are compared in Dart only, see [ScanFilter.name])
+  /// and the core re-applies all of them, so results are the same either way (B-SC-3). A native
+  /// result the core cannot map (e.g. a malformed UUID) is logged at warning and dropped (B-ER-1).
   ///
   /// Before the native start: unsupported options fail with [BleNotSupported] (B-SC-8), a malformed
-  /// manufacturer filter with [BleInvalidArgument], the radio must be on (B-AD-2: an `unknown`
+  /// filter (manufacturer bytes outside 0–255, company id outside 0–0xFFFF, data without company id,
+  /// mask without data or of another length, an address that is not six hex pairs separated by
+  /// `:`) with [BleInvalidArgument], the radio must be on (B-AD-2: an `unknown`
   /// state is waited for up to 2 s) and, where Android needs them, location services
   /// (B-AD-6: [BlePermissionDenied] `['LOCATION_SERVICES']`). Each failure is one error, then close.
-  /// When the adapter leaves `poweredOn` the scan emits [BlePoweredOff] and closes (B-AD-3).
+  /// When the adapter leaves `poweredOn` the scan emits [BlePoweredOff] and closes (B-AD-3), also
+  /// while it is still starting. If the native scan event stream ends while the scan is open, the
+  /// scan emits [BleUnknownError] and closes.
   ///
   /// `allowDuplicates`, `duplicateWindow` and `throttleGuard` are passed on but not yet enforced by
   /// the core (T-205b).
@@ -46,6 +53,8 @@ final class BleCentral {
     ScanOptions options = const ScanOptions(),
     Duration? timeout,
   }) {
+    // Copied now: later changes to the filter lists must not reach the scan.
+    final matchers = [for (final f in filters) _Matcher(f)];
     _Scan? scan;
     late final StreamController<ScanResult> controller;
     controller = StreamController<ScanResult>(
@@ -56,7 +65,7 @@ final class BleCentral {
           unawaited(controller.close());
           return;
         }
-        scan = core.begin(controller, filters, options, timeout);
+        scan = core.begin(controller, matchers, options, timeout);
       },
       onCancel: () => scan?.core.end(scan!, stopNative: true),
     );
@@ -137,7 +146,7 @@ final class _CentralCore {
 
   _Scan begin(
     StreamController<ScanResult> controller,
-    List<ScanFilter> filters,
+    List<_Matcher> matchers,
     ScanOptions options,
     Duration? timeout,
   ) {
@@ -145,35 +154,57 @@ final class _CentralCore {
     if (timeout != null) {
       s.timer = Timer(timeout, () => unawaited(end(s, stopNative: true)));
     }
-    unawaited(_start(s, filters, options));
+    unawaited(_start(s, matchers, options));
     return s;
   }
 
-  Future<void> _start(_Scan s, List<ScanFilter> filters, ScanOptions options) async {
+  Future<void> _start(_Scan s, List<_Matcher> matchers, ScanOptions options) async {
+    // Registered first, so a power-off while the scan is still starting (the radio, location or the
+    // earlier stop) ends it too (B-AD-3); the OS has no scan of ours to stop.
+    s.unregister = onPowerOff(
+      () => unawaited(end(s, error: const BlePoweredOff(message: 'Bluetooth turned off'))),
+    );
     try {
       final p = await corePlatform();
       final caps = await BleAdapter.instance.capabilities();
-      _check(caps, filters, options);
-      final matchers = [for (final f in filters) _Matcher(f)];
+      _check(caps, matchers, options);
       await requireRadio();
       await requireLocationServices();
       if (stopped case final f?) await f;
       if (s.ended) return;
       coreLogger.log(BleLogLevel.debug, _category, () => 'startScan #${s.id}');
-      s.events = p.scanEvents.listen((e) {
-        if (e.scanId != s.id || s.ended) return; // a late event of an earlier scan
-        if (e.error case final error?) {
-          unawaited(end(s, error: _scanError(error)));
-        } else if (e.result case final r?) {
-          final result = scanResultFromPlatform(r, rawBytes: caps.rawAdvertisementBytes);
-          if (matchers.isEmpty || matchers.any((m) => m.matches(result))) {
-            s.controller.add(result);
+      s.events = p.scanEvents.listen(
+        (e) {
+          if (e.scanId != s.id || s.ended) return; // a late event of an earlier scan
+          if (e.error case final error?) {
+            unawaited(end(s, error: _scanError(error)));
+          } else if (e.result case final r?) {
+            final ScanResult result;
+            try {
+              result = scanResultFromPlatform(r, rawBytes: caps.rawAdvertisementBytes);
+            } catch (error) {
+              // One bad report must not end the scan or escape as an unhandled error (B-ER-1).
+              coreLogger.log(
+                BleLogLevel.warning,
+                _category,
+                () => 'scan #${s.id}: dropped a malformed result from ${r.deviceId}',
+                error: error,
+              );
+              return;
+            }
+            if (matchers.isEmpty || matchers.any((m) => m.matches(result))) {
+              s.controller.add(result);
+            }
           }
-        }
-      }, onError: (Object e) => unawaited(end(s, error: _scanError(e), stopNative: true)));
-      // The OS stopped the scan itself; no native stop (B-AD-3).
-      s.unregister = onPowerOff(
-        () => unawaited(end(s, error: const BlePoweredOff(message: 'Bluetooth turned off'))),
+        },
+        onError: (Object e) => unawaited(end(s, error: _scanError(e), stopNative: true)),
+        onDone: () => unawaited(
+          end(
+            s,
+            error: const BleUnknownError(message: 'The native scan event stream ended'),
+            stopNative: true,
+          ),
+        ),
       );
       final start = s.start = p.startScan(s.id, [
         for (final m in matchers) m.native,
@@ -236,7 +267,7 @@ final class _CentralCore {
 }
 
 /// Unsupported options (B-SC-8, B-ER-2) and malformed filters, before any native scan call.
-void _check(BleCapabilities caps, List<ScanFilter> filters, ScanOptions options) {
+void _check(BleCapabilities caps, List<_Matcher> filters, ScanOptions options) {
   requireSupported(caps.scan, 'scan');
   if (options.legacyOnly) requireSupported(caps.legacyOnlyScan, 'ScanOptions.legacyOnly');
   switch (options.phy) {
@@ -251,7 +282,20 @@ void _check(BleCapabilities caps, List<ScanFilter> filters, ScanOptions options)
   for (final f in filters) {
     if (f.address != null) requireSupported(caps.scanFilterAddress, 'ScanFilter.address');
     final data = f.manufacturerData;
-    final mask = f.manufacturerDataMask;
+    final mask = f.mask;
+    if (f.address case final a? when !_address.hasMatch(a)) {
+      throw BleInvalidArgument(
+        message: 'ScanFilter.address "$a" is not six hex pairs separated by ":"',
+      );
+    }
+    if (f.manufacturerId case final id? when id < 0 || id > 0xffff) {
+      throw BleInvalidArgument(message: 'ScanFilter.manufacturerId $id is outside 0–0xFFFF');
+    }
+    if ([...?data, ...?mask].any((b) => b < 0 || b > 0xff)) {
+      throw const BleInvalidArgument(
+        message: 'ScanFilter.manufacturerData / manufacturerDataMask bytes must be 0–255',
+      );
+    }
     if (data != null && f.manufacturerId == null) {
       throw const BleInvalidArgument(message: 'ScanFilter.manufacturerData needs manufacturerId');
     }
@@ -262,6 +306,8 @@ void _check(BleCapabilities caps, List<ScanFilter> filters, ScanOptions options)
     }
   }
 }
+
+final RegExp _address = RegExp(r'^[0-9A-Fa-f]{2}(:[0-9A-Fa-f]{2}){5}$');
 
 BleException _scanError(Object e) => toBleException(e, const ErrorContext(operation: 'scan'));
 
@@ -279,8 +325,8 @@ final class _Matcher {
       name = f.name,
       namePrefix = f.namePrefix,
       manufacturerId = f.manufacturerId,
-      manufacturerData = _bytes(f.manufacturerData),
-      mask = _bytes(f.manufacturerDataMask),
+      manufacturerData = _copy(f.manufacturerData),
+      mask = _copy(f.manufacturerDataMask),
       serviceData = {
         for (final MapEntry(:key, :value) in f.serviceData.entries) key: _bytes(value),
       },
@@ -291,8 +337,10 @@ final class _Matcher {
   final String? name;
   final String? namePrefix;
   final int? manufacturerId;
-  final Uint8List? manufacturerData;
-  final Uint8List? mask;
+
+  /// Not yet [Uint8List]: [_check] rejects values outside 0–255 instead of truncating them.
+  final List<int>? manufacturerData;
+  final List<int>? mask;
   final Map<BleUuid, Uint8List?> serviceData;
   final Set<DeviceId> deviceIds;
 
@@ -301,14 +349,17 @@ final class _Matcher {
 
   /// What the bridge can express: no name prefix or device ids, one service data entry (the
   /// first). Native results are a superset; [matches] narrows them.
+  ///
+  /// [name] is not sent: [ScanResult.name] is the local name, else the OS-cached name, and a
+  /// native name filter (Android `setDeviceName`) may compare only one of them, which could drop
+  /// a device the Dart check passes (B-SC-3). Names are filtered in Dart only.
   PlatformScanFilter get native {
     final sd = serviceData.entries.firstOrNull;
     return PlatformScanFilter(
       serviceUuids: [for (final u in services) u.value],
-      name: name,
       manufacturerId: manufacturerId,
-      manufacturerData: manufacturerData,
-      manufacturerDataMask: mask,
+      manufacturerData: _bytes(manufacturerData),
+      manufacturerDataMask: _bytes(mask),
       serviceDataUuid: sd?.key.value,
       serviceData: sd?.value,
       address: address,
@@ -338,8 +389,10 @@ final class _Matcher {
 
 Uint8List? _bytes(List<int>? b) => b == null ? null : Uint8List.fromList(b);
 
+List<int>? _copy(List<int>? b) => b == null ? null : List.unmodifiable(b);
+
 /// [data] starts with [prefix] (null = anything), bits compared under [mask] when set.
-bool _startsWith(Uint8List data, Uint8List? prefix, Uint8List? mask) {
+bool _startsWith(Uint8List data, List<int>? prefix, List<int>? mask) {
   if (prefix == null) return true;
   if (data.length < prefix.length) return false;
   for (var i = 0; i < prefix.length; i++) {
