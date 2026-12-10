@@ -250,7 +250,9 @@ abstract class _FakeState extends BlePlatform {
   /// One 30 s timer per native scan start: the OS throttle window (see [scanThrottleTimers]).
   final Set<Timer> _throttleWindows = {};
   final Map<String, Timer> _scanTimers = {};
-  final Set<String> _reportedOnce = {};
+
+  /// iOS without duplicates: the advertisement last reported per device (coalesced until it changes).
+  final Map<String, VirtualAdvertisement> _lastReported = {};
 
   ({List<String> services, List<String> ids})? _systemFilter;
 

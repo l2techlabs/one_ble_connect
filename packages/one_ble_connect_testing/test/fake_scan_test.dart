@@ -146,6 +146,23 @@ void main() {
     });
   });
 
+  test('iOS without duplicates: reported again when the advertisement changes', () {
+    fakeAsync((async) {
+      final p = peripheral();
+      final fake = FakeBle.install(profile: FakeProfile.ios18)..addPeripheral(p);
+      final events = collect(fake.scanEvents);
+      track(fake.startScan(1, const [], scanSettings(allowDuplicates: false)));
+      async.elapse(const Duration(seconds: 1));
+      expect(events, hasLength(1));
+      p.advertisement = const VirtualAdvertisement(
+        advertisingData: AdvertiseData(localName: 'changed'),
+      );
+      async.elapse(const Duration(seconds: 1));
+      expect(events, hasLength(2), reason: 'ios.md: coalesced until the data changes');
+      expect(events.last.result!.localName, 'changed');
+    });
+  });
+
   test('Android 24: no connectable flag and no PHYs', () {
     fakeAsync((async) {
       final fake = FakeBle.install(profile: FakeProfile.android24)..addPeripheral(peripheral());

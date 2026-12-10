@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:one_ble_connect/one_ble_connect.dart';
 import 'package:one_ble_connect_testing/one_ble_connect_testing.dart';
@@ -101,6 +103,50 @@ void expectFound(
   if (ctx.fake != null) {
     expect({for (final r in results) r.deviceId}, onF, reason: reason);
   }
+}
+
+/// A scan listened to until it closes (or [Recorded.cancel]): results and errors in order. A body
+/// that reads [errors] must assert their types itself.
+final class Recorded {
+  Recorded._(Stream<ScanResult> s) {
+    sub = s.listen(results.add, onError: errors.add, onDone: _done.complete);
+  }
+
+  /// Results so far.
+  final List<ScanResult> results = [];
+
+  /// Error events so far.
+  final List<Object> errors = [];
+  final Completer<void> _done = Completer<void>();
+
+  /// The subscription.
+  late final StreamSubscription<ScanResult> sub;
+
+  /// Completes when the stream closed.
+  Future<void> get done => _done.future;
+
+  /// Whether the stream closed.
+  bool get closed => _done.isCompleted;
+
+  /// Cancels the subscription (stops the scan).
+  Future<void> cancel() => sub.cancel();
+}
+
+/// Listens to [s] and records its events.
+Recorded record(Stream<ScanResult> s) => Recorded._(s);
+
+/// Native scan starts the fake saw (F only).
+List<FakeCall> nativeStarts(FakeBle fake) =>
+    fake.calls.where((c) => c.operation == 'startScan').toList();
+
+/// F only: switches the fake to [profile]; capabilities are recomputed when the radio comes back
+/// on (B-LC-4).
+Future<void> switchProfile(FakeBle fake, FakeProfile profile) async {
+  fake
+    ..profile = profile
+    ..nativeAdapterState = AdapterState.poweredOff
+    ..nativeAdapterState = AdapterState.poweredOn;
+  await Future<void>.delayed(Duration.zero);
 }
 
 /// [data] starts with [prefix].

@@ -3,7 +3,7 @@
 > Read first, update last. Updated after **every merged task**.
 
 **Stage:** 1 (Android + iOS) · **Phase:** 2 — Pure-Dart core (G1 approved 2026-12-10) · **Last updated:** 2026-12-10
-**Next action:** Phase 2 — T-205a (scanning: single scan, timeout, filters, advertisement) in review (PR #22); then T-205b (de-dup, throttle guard, failures). fake_async approved 2026-12-10.
+**Next action:** Phase 2 — T-205b (scanning: de-dup, throttle guard, failures, options) in review (branch t-205b-scan-dedup-throttle); then T-206a (sessions: connect, cancel, state machine). fake_async approved 2026-12-10.
 `main` is protected: both `verify` checks required.
 
 | PR | Task | State |
@@ -25,7 +25,8 @@
 | #19 | T-216a conformance runner | merged |
 | #20 | T-204a BleAdapter | merged |
 | #21 | T-204b permissions, prepare | merged |
-| #22 | T-205a scanning (branch t-205a-scanning) | in review (fresh-review fixes pushed) |
+| #22 | T-205a scanning | merged |
+| — | T-205b scanning de-dup, throttle guard (branch t-205b-scan-dedup-throttle) | in review |
 
 ## Phase 0 tasks
 
@@ -62,7 +63,8 @@
 | T-216a | Conformance runner + `logs.level` [F] | done (#19) |
 | T-204a | Core · BleAdapter: states, capabilities, settings | done (#20; `adapter.state.unknownWait` / `unknownUnauthorized` moved to T-205a) |
 | T-204b | Core · BleAdapter: permissions, prepare, location | done (#21; scan half of `adapter.locationOff*` moved to T-205a) |
-| T-205a | Core · Scanning: single scan, timeout, filters, advertisement | in review (#22) |
+| T-205a | Core · Scanning: single scan, timeout, filters, advertisement | done (#22) |
+| T-205b | Core · Scanning: de-dup, throttle guard, failures, options | in review |
 
 ## Blocked / needed from the maintainer
 
@@ -92,7 +94,7 @@ Scenario groups: `docs/spec/conformance.md`.
 |---|---|---|---|
 | Adapter state, permissions (`adapter`) | 🟨 (states, capabilities, settings; permissions T-204b) | ⬜ | ⬜ |
 | Request enable (`adapter.requestEnable`) | 🟩 | ⬜ | ➖ |
-| Scan with filters (`scan`) | ⬜ | ⬜ | ⬜ (address filter ➖) |
+| Scan with filters (`scan`) | 🟩 (every F scan scenario; T-205b in review) | ⬜ | ⬜ (address filter ➖) |
 | Extended-advertising scan (`scan.extended`) | — | ⬜ | ⬜ (automatic) |
 | System devices and connection events (`central`) | ⬜ | ⬜ (events: CDM only) | ⬜ |
 | Connect, multi-device (`connect`) | ⬜ | ⬜ | ⬜ |

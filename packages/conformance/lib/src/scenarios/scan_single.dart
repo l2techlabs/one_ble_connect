@@ -14,7 +14,8 @@ final Scenario scanSingle = Scenario(
   run: (ctx) async {
     final central = BleCentral.instance;
     final first = <ScanResult>[];
-    final sub = central.scan().listen(first.add);
+    // Every report (B-SC-4), so "still running" shows as new results.
+    final sub = central.scan(options: const ScanOptions(allowDuplicates: true)).listen(first.add);
     await Future<void>.delayed(const Duration(milliseconds: 500));
     expect(first.where(isPeer), isNotEmpty, reason: 'the first scan runs');
 
