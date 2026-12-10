@@ -3,7 +3,7 @@
 > Read first, update last. Updated after **every merged task**.
 
 **Stage:** 1 (Android + iOS) · **Phase:** 2 — Pure-Dart core (G1 approved 2026-12-10) · **Last updated:** 2026-12-10
-**Next action:** Phase 2 — T-202 in review (#16); then T-203 (clock + logging). ADR-0008/0009 approved 2026-12-10 (#15).
+**Next action:** Phase 2 — T-215a (central fake, ADR-0009), then T-216a (conformance runner), then T-204a onward. fake_async approved 2026-12-10.
 `main` is protected: both `verify` checks required.
 
 | PR | Task | State |
@@ -18,8 +18,9 @@
 | #12 | T-106 task breakdown (105 tasks) | merged |
 | #13 | T-107 G1 approval record | merged |
 | #14 | T-201a platform interface + Pigeon bridge | merged |
-| #15 | ADR-0008/0009 helpers + testing API | approved, merging |
-| #16 | T-202 models + errors | open |
+| #15 | ADR-0008/0009 helpers + testing API | merged |
+| #16 | T-202 models + errors | merged |
+| #17 | T-203 clock + logging | approved, merging |
 
 ## Phase 0 tasks
 
@@ -50,7 +51,8 @@
 | Task | Title | Status |
 |---|---|---|
 | T-201a | Platform interface + Pigeon (central) | done (#14) |
-| T-202 | Models, errors, mapping | in review (#16) |
+| T-202 | Models, errors, mapping | done (#16) |
+| T-203 | Clock, timers, logging | in review (#17) |
 
 ## Blocked / needed from the maintainer
 
