@@ -51,7 +51,28 @@ Phase 1 (specs) has started in parallel: capability studies #7 (Android) and #8 
 | USB BT dongle | — | none | |
 
 ## Feature × platform board
-Filled in Phase 1 (conformance scenarios per feature). Legend: ⬜ not started · 🟨 in progress · ✅ green on real device · ➖ not supported by platform (documented).
+
+Legend: ⬜ not started · 🟨 in progress · 🟩 green on fake/emulator · ✅ green on real device · ➖ not supported by platform (throws `BleNotSupported`, documented).
+Scenario groups: `docs/spec/conformance.md`.
+
+| Feature (conformance group) | Fake | Android | iOS |
+|---|---|---|---|
+| Adapter state, permissions (`adapter`) | ⬜ | ⬜ | ⬜ |
+| Scan with filters (`scan`) | ⬜ | ⬜ | ⬜ (address filter ➖) |
+| Extended-advertising scan | ⬜ | ⬜ | ⬜ (automatic) |
+| Connect, multi-device (`connect`) | ⬜ | ⬜ | ⬜ |
+| Reconnect policies (`reconnect`) | ⬜ | ⬜ | ⬜ |
+| Operation queue (`queue`) | ⬜ | ⬜ | ⬜ |
+| GATT client (`gatt`) | ⬜ | ⬜ | ⬜ (reliable write ➖) |
+| MTU, RSSI, priority, PHY (`link`) | ⬜ | ⬜ | ⬜ (priority, PHY ➖) |
+| Bonding, bonded devices (`security`) | ⬜ | ⬜ | ⬜ (bond API ➖) |
+| L2CAP (`l2cap`) | ⬜ | ⬜ | ⬜ |
+| Background, restoration (`background`) | — | ⬜ | ⬜ |
+| Accessory picker (`accessory`) | — | ⬜ | ⬜ |
+| GATT server (`peripheral`) | ⬜ | ⬜ | ⬜ |
+| Advertising (`peripheral.advertise`) | ⬜ | ⬜ | ⬜ (name + UUIDs only) |
+| Extended / periodic advertising | ⬜ | ⬜ | ➖ |
+| Logs, errors (`logs`, `errors`) | ⬜ | ⬜ | ⬜ |
 
 ## Real-phone runs owed before the next gate (automated, need hardware)
 _None yet._
