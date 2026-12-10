@@ -14,5 +14,9 @@ import 'fake_profile.dart';
 import 'obc_conf.dart';
 
 part 'conformance_peer.dart';
+part 'fake_adapter.dart';
 part 'fake_ble.dart';
+part 'fake_connection.dart';
+part 'fake_gatt.dart';
+part 'fake_security.dart';
 part 'virtual_peripheral.dart';
