@@ -277,11 +277,11 @@ L2CAP has no E target yet (E* stretch once netsim CoC support is confirmed); P i
 |---|---|---|---|---|
 | background.scan | filter with the peer's service: callback runs in a background isolate with the peer's results — with the app in the foreground and in the background (Android also after the process was killed); those results never appear on a `scan()` stream and `isScanning` stays `false` | B-BG-2 | P M | 5 |
 | background.stopScan | `stopScan()` → callback no longer invoked; F: native registration removed | — | F P M | 2 · 5 |
-| background.startScan.iosFilter | iOS: a filter without a service UUID → throws before any native call (error type: G1 Q2) | — | F | 2 |
+| background.startScan.iosFilter | iOS: a filter without a service UUID → `BleInvalidArgument` before any native call | B-BG-4 | F | 2 |
 | background.restoration | iOS relaunch restores session + subscription | B-BG-1 | M | 5 |
 | background.disableRestoration | after `disableRestoration()` the next launch creates managers lazily and `restored` replays nothing | — | F M | 2 · 5 |
 | background.fgs | Android FGS keeps session alive with screen off 10 min | B-BG-3 | M | 5 |
-| background.startForegroundService | F plumbing: config reaches native, second call is a no-op; iOS behaviour per G1 Q4 | — | F | 2 |
+| background.startForegroundService | F plumbing: config reaches native, second call is a no-op; iOS: start and stop throw `BleNotSupported` | B-BG-4 | F | 2 |
 | background.stopForegroundService | `stopForegroundService()` removes the notification; F: native service stopped; idempotent | — | F M | 2 · 5 |
 | accessory.pick | CDM / AccessorySetupKit picker returns device; cancel → null | — | F M | 2 · 5 |
 | accessory.listRemove | after a pick, `list()` contains the accessory; `remove()` → no longer listed | — | F M | 2 · 5 |
