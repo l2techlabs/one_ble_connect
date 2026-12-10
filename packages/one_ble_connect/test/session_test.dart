@@ -876,7 +876,7 @@ void main() {
       ),
     );
 
-    test('the post-connect MTU request and discovery are the first queued operations', () {
+    test('the post-connect MTU request and discovery are the first queued operation, together', () {
       timed((async) {
         platform.mtuGate = Completer<int>();
         final s = _Outcome(central.connect(_a));
@@ -893,12 +893,17 @@ void main() {
         async.flushMicrotasks();
         expect(queued.value, 1);
         expect(s.value!.state, SessionState.connected);
-        expect(platform.calls.where((c) => c != 'initialize'), [
-          'connect(${_a.value})',
-          'requestMtu(${_a.value}, 517)',
-          'probe',
-          'discoverServices(${_a.value})',
-        ]);
+        expect(
+          platform.calls.where((c) => c != 'initialize'),
+          [
+            'connect(${_a.value})',
+            'requestMtu(${_a.value}, 517)',
+            'discoverServices(${_a.value})',
+            'probe',
+          ],
+          reason:
+              'MTU and discovery run as one held operation: an op queued while connecting runs after discovery',
+        );
         unawaited(s.value!.disconnect());
       });
     });
