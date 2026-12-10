@@ -1,211 +1,221 @@
 # one_ble_connect — Public API specification
 
-Status: **draft for G1** · Task: T-103 · Inputs: PLAN.md §2 and Appendix A, `platform/android.md` (T-101),
-`platform/ios.md` (T-102). Behaviour (ordering, timeouts, cancellation, disconnect) lives in `behavior.md`.
+Status: **draft v2 for G1** · Task: T-103 · Inputs: PLAN.md §2 and Appendix A, `platform/android.md` (T-101),
+`platform/ios.md` (T-102). Behaviour (ordering, timeouts, cancellation, disconnect) is in `behavior.md`.
 
-This is the contract for `package:one_ble_connect`. Every public class, method, stream and error is
-listed here. Anything not listed is not public. Signatures are Dart; bodies are omitted.
-Decisions still open for the maintainer are marked **[D-n]** and collected in §13.
+This is the contract for `package:one_ble_connect`. **G1 approves §0–§9 and §11–§13.** The helpers
+library and the testing package (§10) are specified in their Phase 2 task files.
+
+**Notation.** Declarations only, no bodies. Unless shown otherwise, classes are `final` with private
+constructors (apps never construct them), getters are read-only, and every named parameter shown
+without `required` has the default shown. Decisions for the maintainer are **[D-n]** (§13).
+
+Changes from PLAN Appendix A: `prepare()` moved to `BleAdapter`; `scan(filters: [...])` takes a list;
+`subscribe()` returns a `BleSubscription`; write requests use `respond()`/`fail()`.
 
 ---
 
 ## 0. Design rules
 
-1. **Four entry points**, all singletons: `BleAdapter` (radio, permissions, capabilities, logs),
-   `BleCentral` (scan, connect), `BlePeripheral` (GATT server, advertising), `BleAccessories`
-   (system pairing UI). Connected-device work happens on a `BleSession`.
-2. **One API for all six platforms.** Where a platform cannot do something, the call throws
-   `BleNotSupported` and `capabilities` reports it. **No silent no-ops** (PLAN §2) — with one named
-   exception class, *hints* (§0.6).
-3. **Plain `Future` and `Stream`.** No other async library. Broadcast streams unless stated.
-4. **Typed errors.** Every failure is a subclass of the sealed `BleException` (§11).
-5. **Opaque device identity.** `DeviceId` is a platform-defined string: a MAC address on Android,
-   a per-app UUID on iOS. Apps must not parse it.
-6. **Hints vs requirements.** A small, named set of options are *hints* the OS may ignore
-   (scan mode, connection priority on platforms that negotiate it themselves). Hints never throw;
-   `capabilities` says whether they are honoured. Everything else is a requirement and throws
-   `BleNotSupported` when it cannot be met. **[D-5]**
-7. **Bytes are `Uint8List`** on output; inputs accept `List<int>` and are copied.
-8. **Per-device operation queue.** All GATT operations on one session are serialised by the core
-   layer (Android allows one outstanding GATT operation per connection; iOS order is easier to reason
-   about the same way). Different sessions run in parallel.
+1. **Five singletons:** `BleAdapter` (radio, permissions, capabilities, logs), `BleCentral` (scan,
+   connect), `BlePeripheral` (GATT server, advertising), `BleAccessories` (system device picker /
+   pairing UI), `BleBackground` (background scan, restoration, Android foreground service).
+   Work on a connected device happens on a `BleSession`.
+2. **One API for all six platforms.** What a platform cannot do throws `BleNotSupported`, and
+   `capabilities` reports it. **No silent no-ops**, except the closed list of *hints* in rule 6.
+3. **Plain `Future` and `Stream`.** Streams are broadcast unless marked *single-subscription*.
+   State streams (`states`, `isScanning`, `bondStates`) emit the current value first to each listener.
+4. **Typed errors.** Every failure is a `BleException` (§11). Native exceptions never leak.
+5. **Opaque device identity.** `DeviceId` is opaque; its format is platform-defined and may change.
+   Apps store and compare it, never parse it.
+6. **Hints (closed list — the only things that may be ignored silently):**
+   H-1 `ScanOptions.mode` (iOS chooses its own duty cycle); H-2 the `desired` value of
+   `requestMtu` (the OS negotiates; the call returns the real MTU); H-3 `ConnectOptions.requestMtu`
+   (no request where the OS negotiates automatically); H-4 `requestConnectionPriority` on Android
+   (accepted, the OS decides). `capabilities` reports whether each is honoured. Everything else is a
+   requirement and throws `BleNotSupported` when it cannot be met. **[D-5]**
+7. **Bytes:** outputs are `Uint8List`; inputs accept `List<int>` and are copied.
+8. **Per-session operation queue.** GATT operations on one session run one at a time, in order.
+   Sessions are independent.
+9. **API evolution [D-17].** `BleException` is `sealed` and its subtype list is frozen at 1.0: new
+   failure kinds on new platforms map to an existing subtype with a new code. Enums are closed sets
+   (each has `unknown` where a platform may not say). Value sets that can grow (`GattStatus`,
+   `BleTimeoutOperation`) are classes with `const` instances, not enums.
 
 ---
 
 ## 1. Identifiers and UUIDs
 
 ```dart
-/// Opaque, platform-defined device identifier. Stable for the same app and device
-/// (iOS: may change after the app is reinstalled — see platform/ios.md §3.2).
 extension type const DeviceId(String value) {}
 
-/// A Bluetooth UUID. Always stored as the full 128-bit form, lower-case.
 final class BleUuid implements Comparable<BleUuid> {
-  factory BleUuid.parse(String text);        // "180d", "0000180d-...", "6E400001-..."
-  factory BleUuid.short(int value);           // 16- or 32-bit SIG alias on the base UUID
-  factory BleUuid.fromBytes(List<int> bytes); // 2, 4 or 16 bytes, little-endian as on air
-  String get value;                           // canonical 36-char form
-  int? get shortValue;                        // 16/32-bit alias if on the Bluetooth base UUID
-  Uint8List toBytes({bool shortest = true});  // little-endian
-  String? get name;                           // SIG assigned name, from the helpers library
+  factory BleUuid.parse(String text);          // "180d", "0000180d-0000-1000-8000-00805f9b34fb", ...
+  factory BleUuid.short(int value);             // 16/32-bit alias on the Bluetooth base UUID
+  factory BleUuid.fromBytes(List<int> bytes);   // 2, 4 or 16 bytes, little-endian (as on air)
+  String get value;                             // canonical lower-case 36-char form
+  int? get shortValue;                          // alias if on the base UUID, else null
+  Uint8List toBytes({bool shortest = true});
 }
+// SIG names live in the helpers library: extension BleUuidNames on BleUuid { String? get sigName; }
 ```
 
 ---
 
-## 2. `BleAdapter` — radio, permissions, capabilities, logs
+## 2. `BleAdapter`
 
 ```dart
 final class BleAdapter {
   static BleAdapter get instance;
 
-  /// Current radio state and every change. Emits the current value first.
   Stream<AdapterState> get states;
   Future<AdapterState> get state;
 
-  /// What this device + OS version can do (§2.2). Cached after the first call; refreshed when the
-  /// adapter turns on (some Android checks are only valid while on).
+  /// Computed once; refreshed each time the adapter reaches poweredOn.
   Future<BleCapabilities> capabilities();
 
-  /// Permission status for the roles the app will use. Never shows UI.
+  /// Never shows UI and never creates an iOS manager (uses the class-level authorization).
   Future<BlePermissionStatus> checkPermissions({Set<BleRole> roles = const {BleRole.central}});
 
-  /// Shows the OS permission UI where the platform has one (Android runtime permissions).
-  /// iOS has no request API: the prompt appears on first Bluetooth use; this call triggers that
-  /// first use and waits for the answer.
+  /// Android: runtime permission dialog. iOS: creates the manager, which triggers the one-time
+  /// system prompt, and waits for the answer.
   Future<BlePermissionStatus> requestPermissions({
     Set<BleRole> roles = const {BleRole.central},
-    bool scanForLocation = false, // Android: app derives physical location from scans [D-2]
+    bool scanForLocation = false, // Android: the app derives location from scans [D-2]
   });
 
-  /// One call for apps: check → request → report radio state.
+  /// check → request → radio state. Returns a BleReadiness; never throws for expected states.
   Future<BleReadiness> prepare({
     Set<BleRole> roles = const {BleRole.central},
     bool scanForLocation = false,
   });
 
-  /// Asks the user to turn Bluetooth on (Android system dialog). Returns true if it is on afterwards.
-  /// iOS, macOS: throws BleNotSupported (no API). There is no enable()/disable(). [D-3]
+  /// Android: system "turn on Bluetooth" dialog; true if on afterwards.
+  /// iOS/macOS: BleNotSupported. There is no enable()/disable(). [D-3]
   Future<bool> requestEnable();
 
-  /// Opens the OS Bluetooth or app settings page where supported.
   Future<void> openSettings({BleSettingsPage page = BleSettingsPage.bluetooth});
 
-  /// Structured log stream (§12). Off below [logLevel].
   Stream<BleLogRecord> get logs;
-  BleLogLevel logLevel = BleLogLevel.warning;
+  BleLogLevel get logLevel;          // default warning
+  set logLevel(BleLogLevel level);
 }
 
 enum BleRole { central, peripheral }
-
 enum AdapterState { unknown, unsupported, unauthorized, poweredOff, turningOn, poweredOn, turningOff }
-
-enum BleReadiness { ready, permissionDenied, permissionPermanentlyDenied, poweredOff, unsupported,
-                    misconfigured /* missing Info.plist key / manifest entry / target SDK [D-1] */ }
+enum BleReadiness {
+  ready, permissionDenied, permissionPermanentlyDenied, poweredOff,
+  locationServicesOff, // Android 24–30 (and CDM): scans return nothing while location is off
+  unsupported,
+  misconfigured,       // missing Info.plist key / manifest entry / app target SDK < 31 [D-1]
+}
+enum BlePermissionState { granted, denied, permanentlyDenied, notRequired, restricted, notDetermined }
+enum BleSettingsPage { bluetooth, app, location }
 
 final class BlePermissionStatus {
   BleReadiness get overall;
   Map<String, BlePermissionState> get details; // native names, e.g. "BLUETOOTH_SCAN"
 }
-enum BlePermissionState { granted, denied, permanentlyDenied, notRequired, restricted }
-enum BleSettingsPage { bluetooth, app }
 ```
 
-### 2.2 `BleCapabilities`
+### 2.1 `BleCapabilities`
 
-Every field is reported at runtime; `null` means "the platform does not say" (e.g. Android max
-connections). Field list (values per platform in `platform/*.md` §7):
+All fields are `bool` unless noted; `int?` is `null` when the platform does not report it.
+Values per platform: `platform/android.md` §7, `platform/ios.md` §7.
 
 | Group | Fields |
 |---|---|
 | Roles | `central`, `peripheral` |
 | Adapter | `requestEnable` |
-| Scan | `scanFilterAddress`, `scanFilterNativeName`, `scanFilterNativeManufacturerData`, `scanModeHonoured`, `extendedAdvertisingScan`, `codedPhyScan`, `rawAdvertisementBytes`, `backgroundScan`, `backgroundScanRequiresServiceFilter` |
-| Connection | `maxConnections` (int?), `systemAutoReconnect`, `connectionPriority`, `phy2M`, `phyCoded`, `mtuRequest`, `connectionRssi`, `connectionParametersEvent` |
-| GATT | `reliableWrite`, `servicesChangedEvent`, `clearGattCache`, `subscribeModeChoice` |
-| Security | `bond`, `removeBond`, `bondedDeviceList`, `bondLossEvent` |
-| L2CAP | `l2capClient`, `l2capServer`, `l2capChoosePsm` |
-| Background | `stateRestoration`, `connectionEvents`, `devicePresenceObservation` |
-| Accessory UI | `accessoryPairingUi` |
-| Peripheral | `gattServer`, `serverDescriptorTypes` (Set<BleUuid>? — null = any), `centralConnectionEvents`, `indicationConfirmation`, `advertising`, `advertiseManufacturerData`, `advertiseServiceData`, `advertiseScanResponse`, `extendedAdvertising`, `periodicAdvertising`, `maxAdvertisingSets` (int?), `maxLegacyAdvertisingPayloadBytes`, `maxExtendedAdvertisingDataBytes` (int?) |
+| Scan | `scan` (free scanning; false on Web → use `BleAccessories.pick`), `scanModeHonoured`, `scanFilterAddress`, `extendedAdvertisingScan`, `codedPhyScan`, `legacyOnlyScan`, `rawAdvertisementBytes`, `backgroundScan`, `backgroundScanRequiresServiceFilter`, `foregroundScanPausesInBackground` |
+| Connection | `maxConnections` (int?), `systemAutoReconnect`, `connectionPriority`, `phy2M`, `phyCoded`, `mtuRequest`, `connectionRssi` |
+| GATT | `reliableWrite`, `servicesChangedEvent`, `subscribeModeChoice` |
+| Security | `bond`, `removeBond`, `bondedDeviceList`, `bondStateKnown` |
+| L2CAP | `l2capClient`, `l2capServer` |
+| System | `systemConnectedDevices`, `systemConnectionEvents`, `stateRestoration`, `foregroundService`, `accessoryPicker` |
+| Peripheral | `gattServer`, `serverDescriptorTypes` (Set<BleUuid>?; null = any), `centralConnectionEvents`, `indicationConfirmation`, `advertising`, `advertiseManufacturerData`, `advertiseServiceData`, `advertiseScanResponse`, `advertiseConnectableChoice`, `advertiseDiscoverableChoice`, `advertiseIntervalChoice`, `advertiseTxPowerChoice`, `extendedAdvertising`, `periodicAdvertising`, `maxAdvertisingSets` (int?), `maxLegacyAdvertisingPayloadBytes` (int), `maxScanResponseNameBytes` (int?), `maxExtendedAdvertisingDataBytes` (int?) |
 
 ---
 
-## 3. `BleCentral` — scanning and connecting
+## 3. `BleCentral`
 
 ```dart
 final class BleCentral {
   static BleCentral get instance;
 
-  /// Starts a scan. Cancelling the subscription stops it. One scan at a time per app:
-  /// a second scan() while one runs emits BleScanInProgress and closes. [behavior.md §scan]
+  /// Single-subscription. One scan per app [D-18]. Cancelling the subscription stops the scan.
   Stream<ScanResult> scan({
-    List<ScanFilter> filters = const [],     // OR between filters, AND inside one filter
+    List<ScanFilter> filters = const [],    // OR across filters, AND inside one
     ScanOptions options = const ScanOptions(),
-    Duration? timeout,                       // stream closes normally at timeout
+    Duration? timeout,                      // closes normally at timeout
   });
 
-  /// True while a scan runs; emits on change.
   Stream<bool> get isScanning;
 
-  /// Connects and returns a session that owns this device's operation queue.
+  /// Connects, then (by default) requests MTU and discovers services [D-23]. The initial attempt
+  /// always honours ConnectOptions.timeout; the reconnect policy only governs later reconnects.
   Future<BleSession> connect(DeviceId id, {ConnectOptions options = const ConnectOptions()});
 
-  /// Sessions currently open in this app.
+  /// Aborts a pending connect(id), which fails with BleCancelled. No-op if none is pending.
+  Future<void> cancelConnect(DeviceId id);
+
   List<BleSession> get sessions;
 
-  /// Devices connected to the OS (by any app) that advertise/offer [withServices].
-  /// iOS requires a non-empty service list.
-  Future<List<BleDevice>> systemConnectedDevices({required List<BleUuid> withServices});
+  /// Devices connected to the OS by any app. iOS requires non-empty [withServices].
+  Future<List<BleDevice>> systemConnectedDevices({List<BleUuid> withServices = const []});
 
-  /// Android: bonded LE devices. iOS/macOS: throws BleNotSupported.
+  /// Android: bonded LE devices. iOS/macOS: BleNotSupported.
   Future<List<BleDevice>> bondedDevices();
 
-  /// Looks up devices this app has seen before, by id, without scanning.
+  /// Devices this app has seen before, without scanning.
   Future<List<BleDevice>> knownDevices(List<DeviceId> ids);
 
-  /// System-wide connect/disconnect events for matching peers (iOS 13+ registerForConnectionEvents;
-  /// Android: not available → BleNotSupported unless a CDM association exists [D-14]).
-  Stream<SystemConnectionEvent> systemConnectionEvents({List<BleUuid> services, List<DeviceId> ids});
-
-  /// Background scanning that survives the app being suspended/killed (Phase 5). See §9.
-  BleBackgroundScanner get background;
+  /// OS connect/disconnect events for matching peers (iOS 13+; Android only for CDM-associated
+  /// devices; else an error event BleNotSupported, then close). [D-14]
+  Stream<SystemConnectionEvent> systemConnectionEvents({
+    List<BleUuid> services = const [],
+    List<DeviceId> ids = const [],
+  });
 }
 
 final class ScanFilter {
   const ScanFilter({
-    this.services = const [],        // native on every platform
-    this.name,                       // exact local name
-    this.namePrefix,                 // Dart-side filtering everywhere
-    this.manufacturerId, this.manufacturerData, this.manufacturerDataMask,
-    this.serviceData,                // Map<BleUuid, List<int>?> — null value = presence only
-    this.deviceIds = const [],       // cross-platform "only these devices" [D-6]
-    this.address,                    // Android public MAC only; BleNotSupported elsewhere [D-6]
+    List<BleUuid> services = const [],
+    String? name,                    // exact
+    String? namePrefix,
+    int? manufacturerId,
+    List<int>? manufacturerData,     // prefix match on the payload after the company id
+    List<int>? manufacturerDataMask,
+    Map<BleUuid, List<int>?> serviceData = const {}, // null value = presence only
+    List<DeviceId> deviceIds = const [], // portable "only these devices" [D-6]
+    String? address,                 // Android public address only; BleNotSupported elsewhere [D-6]
   });
 }
 
 final class ScanOptions {
   const ScanOptions({
-    this.mode = ScanMode.balanced,   // hint [D-5]
-    this.allowDuplicates = false,    // false: one result per device per [duplicateWindow]
-    this.duplicateWindow,            // Dart-side de-dup window when allowDuplicates is false
-    this.legacyOnly = false,         // Android 26+: false also receives extended advertising
-    this.phy = ScanPhy.all,          // Android 26+ requirement when not .all
-    this.throttleGuard = const ScanThrottleGuard(), // Android: start/stop budget [D-7]
+    ScanMode mode = ScanMode.balanced,         // hint H-1
+    bool allowDuplicates = false,
+    Duration? duplicateWindow,
+    bool legacyOnly = false,                   // true where unsupported → BleNotSupported
+    ScanPhy phy = ScanPhy.all,                 // non-all where unsupported → BleNotSupported
+    ScanThrottleGuard throttleGuard = const ScanThrottleGuard(), // Android [D-7]
   });
 }
 enum ScanMode { lowPower, balanced, lowLatency, opportunistic }
 enum ScanPhy { all, le1M, leCoded }
-
 final class ScanThrottleGuard {
-  const ScanThrottleGuard({this.maxStarts = 5, this.window = const Duration(seconds: 30),
-                           this.onExceeded = ThrottleAction.wait});
+  const ScanThrottleGuard({
+    int maxStarts = 5,
+    Duration window = const Duration(seconds: 30),
+    ThrottleAction onExceeded = ThrottleAction.wait,
+  });
 }
-enum ThrottleAction { wait, fail }   // fail → BleScanThrottled(retryAfter)
+enum ThrottleAction { wait, fail }
 
 final class ScanResult {
   DeviceId get deviceId;
-  String? get name;                  // advertised local name, else OS-cached name
+  String? get name;              // advertised local name, else OS-cached name
   int get rssi;
   Advertisement get advertisement;
   DateTime get timestamp;
@@ -215,150 +225,221 @@ final class Advertisement {
   String? get localName;
   List<BleUuid> get serviceUuids;
   List<BleUuid> get solicitedServiceUuids;
-  Map<int, Uint8List> get manufacturerData;   // company id → payload
+  Map<int, Uint8List> get manufacturerData;
   Map<BleUuid, Uint8List> get serviceData;
   int? get txPowerLevel;
-  bool? get connectable;                       // null when the OS does not say
-  Uint8List? get rawBytes;                     // Android only; null on iOS (capabilities.rawAdvertisementBytes)
-  AdvertisementPhy? get primaryPhy, secondaryPhy; // Android 26+ when known
+  bool? get connectable;
+  Uint8List? get rawBytes;            // null where capabilities.rawAdvertisementBytes is false
+  AdvertisementPhy get primaryPhy;    // unknown where not reported
+  AdvertisementPhy get secondaryPhy;
 }
+enum AdvertisementPhy { unknown, none, le1M, le2M, leCoded }
 
 final class BleDevice {
   DeviceId get id;
   String? get name;
 }
+final class SystemConnectionEvent {
+  DeviceId get id;
+  bool get connected;
+}
 
-final class SystemConnectionEvent { DeviceId get id; bool get connected; }
-```
-
-### 3.1 `ConnectOptions`
-
-```dart
 final class ConnectOptions {
   const ConnectOptions({
-    this.timeout = const Duration(seconds: 15),   // ours; iOS/Android-autoConnect never time out
-    this.reconnect = ReconnectPolicy.none,
-    this.requestMtu = true,      // Android: request 517 after connect; no-op elsewhere [D-4]
-    this.discoverOnConnect = true,
-    this.transport = ConnectTransport.le,
+    Duration timeout = const Duration(seconds: 15),
+    ReconnectPolicy reconnect = const ReconnectPolicy.none(),
+    bool requestMtu = true,           // hint H-3; Android requests 517 [D-4]
+    bool discover = true,
+    Duration operationTimeout = const Duration(seconds: 10), // default per GATT op [D-20]
   });
 }
 
-/// How a session behaves after an unexpected disconnect. [D-10]
+/// What a session does after an unexpected disconnect. [D-10]
 sealed class ReconnectPolicy {
-  static const none = ...;
-  /// Dart-driven: new direct connect attempts with exponential backoff and jitter.
-  const factory ReconnectPolicy.backoff({int? maxAttempts, Duration initial, Duration max, double factor});
-  /// OS-driven: Android autoConnect=true, iOS pending connect (iOS 17+ EnableAutoReconnect when
-  /// available). No timeout; waits until the device returns or the session is closed.
-  const factory ReconnectPolicy.system();
+  const factory ReconnectPolicy.none() = NoReconnect;
+  /// Dart-driven direct connects with exponential backoff and ±20 % jitter.
+  const factory ReconnectPolicy.backoff({
+    int? maxAttempts,                                   // null = until disconnect()
+    Duration initialDelay,                              // default 1 s
+    Duration maxDelay,                                  // default 30 s
+    double factor,                                      // default 2.0
+  }) = BackoffReconnect;
+  /// OS-driven: Android autoConnect=true, iOS pending connect (+ iOS 17 auto-reconnect option).
+  /// Waits without a timeout until the device returns or disconnect() is called.
+  const factory ReconnectPolicy.system() = SystemReconnect;
+}
+final class NoReconnect implements ReconnectPolicy {
+  const NoReconnect();
+}
+final class BackoffReconnect implements ReconnectPolicy {
+  const BackoffReconnect({
+    int? maxAttempts,
+    Duration initialDelay = const Duration(seconds: 1),
+    Duration maxDelay = const Duration(seconds: 30),
+    double factor = 2.0,
+  });
+}
+final class SystemReconnect implements ReconnectPolicy {
+  const SystemReconnect();
 }
 ```
 
 ---
 
-## 4. `BleSession` — one connected device
+## 4. `BleSession`
 
 ```dart
 final class BleSession {
   DeviceId get deviceId;
-
-  /// Emits the current state first. A closed session emits `closed` and completes.
-  Stream<SessionState> get states;
+  Stream<SessionState> get states;   // completes after `closed`
   SessionState get state;
 
-  /// Closes the link and the session. Pending operations fail with BleDisconnected.
-  /// Safe to call more than once.
+  /// Idempotent. Ends reconnects. Running and queued operations fail with BleDisconnected.
   Future<void> disconnect();
 
   // ---- discovery ----
-  Future<GattDatabase> discover({bool refresh = false}); // refresh: Android clears nothing (no API) — rediscovers
-  GattDatabase? get gatt;                                  // last discovery result
-  Stream<void> get servicesChanged;                        // BleNotSupported on listen where unavailable [D-9]
+  /// Always rediscovers. Returns every attribute the OS exposes to apps (iOS hides GAP/GATT/HID;
+  /// Web only exposes services declared when the device was picked).
+  Future<GattDatabase> discover();
+  GattDatabase? get gatt;
+  /// Error event BleNotSupported, then close, where capabilities.servicesChangedEvent is false. [D-9]
+  Stream<void> get servicesChanged;
 
-  // ---- GATT client (all queued, all accept a per-call timeout) ----
+  // ---- GATT client (queued) ----
   Future<Uint8List> read(GattCharacteristic c, {Duration? timeout});
-  Future<void> write(GattCharacteristic c, List<int> value,
-                     {WriteType type = WriteType.withResponse, Duration? timeout});
-
-  /// Writes any number of bytes, chunked to the current MTU, with flow control for
-  /// withoutResponse (Android onCharacteristicWrite pacing / iOS canSendWriteWithoutResponse).
-  Future<void> writeLarge(GattCharacteristic c, List<int> value,
-                          {WriteType type = WriteType.withoutResponse, int? chunkSize,
-                           void Function(int sent, int total)? onProgress});
-
-  /// Subscribes (writes the CCCD). Cancelling the stream unsubscribes when no listener remains.
-  Stream<Uint8List> subscribe(GattCharacteristic c, {SubscribeMode mode = SubscribeMode.auto});
-
+  Future<void> write(
+    GattCharacteristic c,
+    List<int> value, {
+    WriteType type = WriteType.withResponse,
+    Duration? timeout,
+  });
+  /// Chunks to maxWriteLength(type) with flow control. Default withResponse [D-21].
+  /// Throws BleWriteIncomplete(bytesSent, cause) on failure or cancellation.
+  Future<void> writeLarge(
+    GattCharacteristic c,
+    List<int> value, {
+    WriteType type = WriteType.withResponse,
+    int? chunkSize,
+    void Function(int sent, int total)? onProgress,
+    BleCancellation? cancellation,
+  });
+  /// Completes when the CCCD write succeeded; values received after that go to `values`.
+  Future<BleSubscription> subscribe(GattCharacteristic c, {SubscribeMode mode = SubscribeMode.auto});
   Future<Uint8List> readDescriptor(GattDescriptor d, {Duration? timeout});
-  Future<void> writeDescriptor(GattDescriptor d, List<int> value, {Duration? timeout}); // CCCD → BleInvalidArgument (use subscribe)
-
-  /// Groups writes into one atomic prepare/execute transaction. Android only. [behavior.md]
+  /// The CCCD (0x2902) → BleInvalidArgument; use subscribe().
+  Future<void> writeDescriptor(GattDescriptor d, List<int> value, {Duration? timeout});
+  /// Android only (else BleNotSupported before body runs). Holds the queue; inside body only `tx`
+  /// may be used — other calls on this session throw BleInvalidState.
   Future<T> reliableWrite<T>(Future<T> Function(ReliableWriteTransaction tx) body);
 
   // ---- link ----
-  int get mtu;                         // current ATT MTU (iOS: derived from maximumWriteValueLength + 3)
+  int get mtu;                         // starts at 23; iOS: maximumWriteValueLength(withoutResponse) + 3
   Stream<int> get mtuChanges;
-  /// Requests [desired]; returns the negotiated MTU, which may differ (Android 34+ always negotiates
-  /// 517 once). iOS: returns the current MTU without a request. [D-4]
-  Future<int> requestMtu([int desired = 517]);
+  Future<int> requestMtu([int desired = 517]); // returns the negotiated MTU (hint H-2) [D-4]
   int maxWriteLength(WriteType type);
-
-  Future<int> readRssi();
-  Future<void> requestConnectionPriority(ConnectionPriority p); // hint on Android; BleNotSupported on iOS [D-5]
-  Future<void> setPreferredPhy({Set<BlePhy> tx, Set<BlePhy> rx, CodedPhyOption coded});
+  Future<int> readRssi({Duration? timeout});
+  Future<void> requestConnectionPriority(ConnectionPriority priority); // H-4 on Android; iOS BleNotSupported
+  Future<void> setPreferredPhy({
+    required Set<BlePhy> tx,
+    required Set<BlePhy> rx,
+    CodedPhyOption coded = CodedPhyOption.noPreference,
+  });
   Future<PhyInfo> readPhy();
-  Stream<ConnectionParameters> get connectionParameters; // Android 37.2+ only
 
   // ---- security ----
-  BondState get bondState;
+  BondState get bondState;             // unknown where the platform cannot tell (iOS, Web)
   Stream<BondState> get bondStates;
-  Future<BondState> bond();            // Android createBond; iOS BleNotSupported (OS-driven) [D-11]
-  Future<void> removeBond();           // Android 36+ with CDM association only
+  /// Android; else BleNotSupported [D-11].
+  Future<BondState> bond({Duration timeout = const Duration(seconds: 60)});
+  /// Android 36+ with a CDM association; else BleNotSupported.
+  Future<void> removeBond();
 
   // ---- L2CAP ----
   Future<L2capChannel> openL2cap(int psm, {bool secure = true});
 }
 
-enum SessionState { connecting, connected, disconnecting, reconnecting, closed }
+enum SessionState { connecting, connected, reconnecting, disconnecting, closed }
 enum WriteType { withResponse, withoutResponse }
-enum SubscribeMode { auto /* notify if supported, else indicate */, notify, indicate }
+enum SubscribeMode { auto, notify, indicate }
 enum ConnectionPriority { balanced, high, lowPower }
 enum BlePhy { le1M, le2M, leCoded }
 enum CodedPhyOption { noPreference, s2, s8 }
-enum BondState { none, bonding, bonded }
-final class PhyInfo { BlePhy get tx; BlePhy get rx; }
-final class ConnectionParameters { Duration get interval; int get latency; Duration get supervisionTimeout; }
+enum BondState { unknown, none, bonding, bonded }
 
+final class PhyInfo {
+  BlePhy get tx;
+  BlePhy get rx;
+}
 final class ReliableWriteTransaction {
   Future<void> write(GattCharacteristic c, List<int> value);
 }
+
+final class BleSubscription {
+  GattCharacteristic get characteristic;
+  SubscribeMode get mode;            // the mode actually in effect (notify or indicate)
+  Stream<Uint8List> get values;      // closes with BleDisconnected unless a reconnect policy restores it
+  Future<void> cancel();             // disables the CCCD when no other subscription remains
+}
+
+/// Cooperative cancellation for long operations.
+final class BleCancellation {
+  BleCancellation();                 // public constructor
+  void cancel();
+  bool get isCancelled;
+}
 ```
 
-### 4.1 GATT model (immutable snapshots)
+### 4.1 GATT model
+
+Handles are **logical**: (service UUID + index, characteristic UUID + index, descriptor UUID). The
+session re-resolves them after every discovery, including the automatic rediscovery after a
+reconnect. A handle throws `BleGattNotFound` only when its attribute no longer exists or the session
+is `closed`.
 
 ```dart
 final class GattDatabase {
   List<GattService> get services;
-  GattService? service(BleUuid uuid);                       // first match
-  GattCharacteristic characteristic({required BleUuid service, required BleUuid id}); // throws BleGattNotFound
+  GattService? service(BleUuid uuid, {int index = 0});
+  /// First characteristic [id] in the first service [service]; throws BleGattNotFound.
+  GattCharacteristic characteristic({required BleUuid service, required BleUuid id});
 }
 final class GattService {
-  BleUuid get uuid; bool get isPrimary; int get instanceId;
-  List<GattCharacteristic> get characteristics; List<GattService> get includedServices;
+  BleUuid get uuid;
+  int get index;                      // nth service with this UUID
+  bool get isPrimary;
+  List<GattCharacteristic> get characteristics;
+  List<GattService> get includedServices;
 }
 final class GattCharacteristic {
-  BleUuid get uuid; BleUuid get serviceUuid; int get instanceId;
-  CharacteristicProperties get properties; List<GattDescriptor> get descriptors;
+  BleUuid get uuid;
+  int get index;                      // nth characteristic with this UUID in its service
+  GattService get service;
+  CharacteristicProperties get properties;
+  List<GattDescriptor> get descriptors;
 }
-final class GattDescriptor { BleUuid get uuid; GattCharacteristic get characteristic; }
+final class GattDescriptor {
+  BleUuid get uuid;
+  GattCharacteristic get characteristic;
+}
+
 final class CharacteristicProperties {
-  bool get read, write, writeWithoutResponse, notify, indicate, authenticatedSignedWrites, broadcast, extendedProperties;
+  const CharacteristicProperties({
+    bool read = false,
+    bool write = false,
+    bool writeWithoutResponse = false,
+    bool notify = false,
+    bool indicate = false,
+  });
+  bool get read;
+  bool get write;
+  bool get writeWithoutResponse;
+  bool get notify;
+  bool get indicate;
+  bool get authenticatedSignedWrites; // client side only (from discovery)
+  bool get broadcast;                 // client side only
+  bool get extendedProperties;        // client side only
 }
 ```
-
-Handles are valid only for the session and discovery that produced them; using one after a
-disconnect or rediscovery throws `BleGattNotFound` (iOS invalidates all handles on disconnect).
 
 ---
 
@@ -368,158 +449,278 @@ disconnect or rediscovery throws `BleGattNotFound` (iOS invalidates all handles 
 final class L2capChannel {
   int get psm;
   DeviceId get peer;
-  Stream<Uint8List> get input;          // single-subscription; closes when the channel closes
-  Future<void> write(List<int> data);   // completes when accepted by the OS stream (flow-controlled)
+  Stream<Uint8List> get input;        // single-subscription
+  Future<void> write(List<int> data); // completes when the OS stream accepted all bytes
+  Future<void> close();
+}
+final class L2capServer {
+  int get psm;                        // chosen by the OS on every platform
+  Stream<L2capChannel> get channels;  // single-subscription
   Future<void> close();
 }
 ```
+Publishing the PSM to clients (e.g. in a GATT characteristic) is the app's job; a cookbook recipe
+shows how. [D-22]
 
 ---
 
-## 6. `BlePeripheral` — GATT server and advertising
+## 6. `BlePeripheral`
 
 ```dart
 final class BlePeripheral {
   static BlePeripheral get instance;
 
-  Future<void> addService(GattServiceDefinition service);  // resolves after the OS confirms
+  Stream<PeripheralServerState> get serverStates; // active / reset (adapter off, OS reset)
+
+  Future<void> addService(GattServiceDefinition service);
   Future<void> removeService(BleUuid uuid);
   Future<void> clearServices();
 
-  /// Starts one advertising set. Several concurrent sets need capabilities.maxAdvertisingSets > 1.
-  Future<AdvertisingSet> advertise(AdvertiseData data, {
-    AdvertiseData? scanResponse,       // BleNotSupported on iOS (OS puts the name there itself)
+  Future<AdvertisingSet> advertise(
+    AdvertiseData data, {
+    AdvertiseData? scanResponse,
     AdvertiseOptions options = const AdvertiseOptions(),
   });
 
+  /// Single-subscription. With no listener, requests are answered requestNotSupported.
   Stream<GattReadRequest> get readRequests;
-  Stream<GattWriteRequest> get writeRequests;     // includes prepared/long writes, delivered whole
+  /// Single-subscription. Long/prepared writes arrive whole. An iOS multi-attribute batch arrives as
+  /// one GattWriteRequest per attribute sharing a `batch` id; the batch answer is the first failure,
+  /// else success.
+  Stream<GattWriteRequest> get writeRequests;
   Stream<SubscriptionChange> get subscriptions;
   List<BleCentralPeer> subscribers(GattCharacteristicDefinition c);
-  Stream<CentralConnectionEvent> get centralConnections; // Android only [D-14]
+  /// Android; else an error event BleNotSupported, then close. [D-14]
+  Stream<CentralConnectionEvent> get centralConnections;
 
-  /// Sends a notification or indication to subscribed centrals (all, or [to]).
-  /// Completes when the OS has accepted it ("queued"); with confirm:true waits for the
-  /// indication confirmation where the platform reports it (Android). [D-12]
-  Future<void> notify(GattCharacteristicDefinition c, List<int> value,
-                      {List<BleCentralPeer>? to, bool confirm = false});
+  /// Completes when the OS accepted the value for every target ("queued"). confirm:true waits for
+  /// indication confirmation (Android; else BleNotSupported). A value longer than a target's
+  /// maxUpdateLength → BleInvalidArgument. [D-12]
+  Future<void> notify(
+    GattCharacteristicDefinition c,
+    List<int> value, {
+    List<BleCentralPeer>? to,
+    bool confirm = false,
+  });
 
-  /// iOS: setDesiredConnectionLatency. Android: BleNotSupported.
-  Future<void> setDesiredConnectionLatency(BleCentralPeer peer, PeripheralLatency latency);
-
-  Future<L2capServer> publishL2cap({bool secure = true}); // PSM chosen by the OS on both platforms
+  Future<L2capServer> publishL2cap({bool secure = true});
 }
+
+enum PeripheralServerState { active, reset }
 
 final class GattServiceDefinition {
-  GattServiceDefinition({required BleUuid uuid, bool primary = true,
-                         List<GattCharacteristicDefinition> characteristics, List<GattServiceDefinition> included});
+  GattServiceDefinition({
+    required BleUuid uuid,
+    bool primary = true,
+    List<GattCharacteristicDefinition> characteristics = const [],
+    List<GattServiceDefinition> included = const [],
+  });
 }
 final class GattCharacteristicDefinition {
-  GattCharacteristicDefinition({required BleUuid uuid, required CharacteristicProperties properties,
-      required GattPermissions permissions, List<int>? staticValue,   // static values are read-only
-      List<GattDescriptorDefinition> descriptors});
+  GattCharacteristicDefinition({
+    required BleUuid uuid,
+    required CharacteristicProperties properties,
+    required GattPermissions permissions,
+    List<int>? staticValue,           // read-only, answered by the OS; no read requests
+    List<GattDescriptorDefinition> descriptors = const [],
+  });
 }
-final class GattDescriptorDefinition { GattDescriptorDefinition({required BleUuid uuid, List<int>? value, required GattPermissions permissions}); }
-final class GattPermissions { const GattPermissions({bool read, bool write, bool encryptedRead, bool encryptedWrite}); }
+final class GattDescriptorDefinition {
+  GattDescriptorDefinition({
+    required BleUuid uuid,
+    required GattPermissions permissions,
+    List<int>? value,
+  });
+}
+final class GattPermissions {
+  const GattPermissions({
+    bool read = false,
+    bool write = false,
+    bool encryptedRead = false,
+    bool encryptedWrite = false,
+  });
+}
 
 final class GattReadRequest {
-  BleCentralPeer get central; GattCharacteristicDefinition get characteristic; int get offset;
-  void respond(List<int> value);              // exactly one respond/fail per request
+  BleCentralPeer get central;
+  GattCharacteristicDefinition get characteristic;
+  /// Respond with the full value; the core serves read offsets (long reads) from it.
+  void respond(List<int> value);
   void fail(GattStatus status);
 }
 final class GattWriteRequest {
-  BleCentralPeer get central; GattCharacteristicDefinition get characteristic;
-  Uint8List get value; bool get responseNeeded;
-  void respond(); void fail(GattStatus status);
+  BleCentralPeer get central;
+  GattCharacteristicDefinition get characteristic;
+  Uint8List get value;
+  bool get responseNeeded;
+  int? get batch;
+  void respond();
+  void fail(GattStatus status);
 }
-final class SubscriptionChange { BleCentralPeer get central; GattCharacteristicDefinition get characteristic; bool get subscribed; }
-final class BleCentralPeer { DeviceId get id; int get maxUpdateLength; }
-final class CentralConnectionEvent { BleCentralPeer get central; bool get connected; }
+final class SubscriptionChange {
+  BleCentralPeer get central;
+  GattCharacteristicDefinition get characteristic;
+  bool get subscribed;
+}
+final class BleCentralPeer {
+  DeviceId get id;
+  int get maxUpdateLength;
+}
+final class CentralConnectionEvent {
+  BleCentralPeer get central;
+  bool get connected;
+}
+
+/// Growable value set (not an enum). [D-17]
+final class GattStatus {
+  const GattStatus.application(int code); // ATT application errors 0x80–0x9F
+  int get code;
+  // One `static const GattStatus` per ATT error code: success, readNotPermitted,
+  // writeNotPermitted, insufficientAuthentication, requestNotSupported, invalidOffset,
+  // insufficientAuthorization, prepareQueueFull, attributeNotFound, attributeNotLong,
+  // invalidAttributeLength, unlikelyError, insufficientEncryption, insufficientResources.
+}
 
 final class AdvertiseData {
-  const AdvertiseData({String? localName, List<BleUuid> serviceUuids,
-      Map<int, List<int>> manufacturerData, Map<BleUuid, List<int>> serviceData,
-      bool includeTxPower = false});
-  // iOS: only localName + serviceUuids; anything else → BleNotSupported.
+  const AdvertiseData({
+    String? localName,
+    List<BleUuid> serviceUuids = const [],
+    Map<int, List<int>> manufacturerData = const {},
+    Map<BleUuid, List<int>> serviceData = const {},
+    bool includeTxPower = false,
+  });
 }
+/// null = OS default (never throws). A non-null value the platform cannot honour → BleNotSupported.
 final class AdvertiseOptions {
-  const AdvertiseOptions({bool connectable = true, bool discoverable = true,
-      AdvertiseInterval interval = AdvertiseInterval.balanced, AdvertiseTxPower txPower = AdvertiseTxPower.medium,
-      bool extended = false, BlePhy primaryPhy = BlePhy.le1M, BlePhy secondaryPhy = BlePhy.le1M,
-      PeriodicAdvertising? periodic, Duration? timeout});
+  const AdvertiseOptions({
+    bool? connectable,
+    bool? discoverable,
+    AdvertiseInterval? interval,
+    AdvertiseTxPower? txPower,
+    bool extended = false,
+    BlePhy? primaryPhy,
+    BlePhy? secondaryPhy,
+    PeriodicAdvertising? periodic,
+    Duration? timeout,
+  });
 }
-final class AdvertisingSet { Future<void> stop(); Future<void> update(AdvertiseData data, {AdvertiseData? scanResponse}); }
-final class L2capServer { int get psm; Stream<L2capChannel> get channels; Future<void> close(); }
-enum GattStatus { success, readNotPermitted, writeNotPermitted, insufficientAuthentication,
-                  requestNotSupported, invalidOffset, insufficientAuthorization,
-                  invalidAttributeLength, insufficientEncryption, unlikelyError }
+enum AdvertiseInterval { low, balanced, high }   // high = most frequent
+enum AdvertiseTxPower { ultraLow, low, medium, high }
+final class PeriodicAdvertising {
+  const PeriodicAdvertising({
+    required AdvertiseData data,
+    AdvertiseInterval interval = AdvertiseInterval.balanced,
+    bool includeTxPower = false,
+  });
+}
+final class AdvertisingSet {
+  Future<AdvertiseStopReason> get stopped; // completes when advertising ends
+  Future<void> stop();                     // idempotent
+  Future<void> update(AdvertiseData data, {AdvertiseData? scanResponse});
+}
+enum AdvertiseStopReason { stopped, timeout, adapterOff, osReset }
 ```
 
 ---
 
-## 7. `BleAccessories` — system pairing UI (Phase 5)
+## 7. `BleAccessories` — system device picker / pairing UI
 
 ```dart
 final class BleAccessories {
   static BleAccessories get instance;
-  /// Android: CompanionDeviceManager association dialog (26+).
-  /// iOS 18+: AccessorySetupKit picker (needs Info.plist declarations).
-  Future<PairedAccessory?> pick(AccessoryRequest request);   // null if the user cancels
+  /// Android 26+: CompanionDeviceManager. iOS 18+: AccessorySetupKit. Web: requestDevice
+  /// (the only way to find devices there). Returns null if the user cancels.
+  Future<PairedAccessory?> pick(AccessoryRequest request);
   Future<List<PairedAccessory>> list();
   Future<void> remove(PairedAccessory accessory);
 }
 final class AccessoryRequest {
-  const AccessoryRequest({List<BleUuid> services, String? namePrefix, int? manufacturerId,
-      List<int>? manufacturerData, String? displayName /* iOS */, bool singleDevice = true});
+  const AccessoryRequest({
+    List<BleUuid> services = const [],
+    List<BleUuid> optionalServices = const [], // Web: services the app may use after picking
+    String? namePrefix,
+    int? manufacturerId,
+    List<int>? manufacturerData,
+    String? displayName,                       // iOS picker text
+    bool singleDevice = true,
+  });
 }
-final class PairedAccessory { DeviceId get deviceId; String? get displayName; String get platformId; }
+final class PairedAccessory {
+  DeviceId get deviceId;
+  String? get displayName;
+  String get platformId;
+}
 ```
+AccessorySetupKit mode on iOS changes permissions and scanning (ios.md §5). **[D-19]**
 
 ---
 
-## 8. State restoration and background (Phase 5) — shape only
-
-Detailed in `behavior.md §background`. Public surface:
+## 8. `BleBackground` (Phase 5)
 
 ```dart
-final class BleBackgroundScanner {
-  /// Android 26+: PendingIntent scan delivered even if the app is killed.
-  /// iOS: requires bluetooth-central background mode and non-empty services.
-  Future<void> start({required List<ScanFilter> filters, required BackgroundScanCallback callback});
-  Future<void> stop();
-}
-/// Top-level or static function, run in a background isolate on cold start. [D-13]
-typedef BackgroundScanCallback = Future<void> Function(List<ScanResult> results);
+final class BleBackground {
+  static BleBackground get instance;
 
-final class BleRestoration {
-  static BleRestoration get instance;
-  /// Opt in at app start (before runApp) so the iOS managers are created with a restore id.
-  /// Android: no OS restoration; reconnects BleSessions with ReconnectPolicy.system via an optional
-  /// foreground service [D-11b].
-  Future<void> enable({String id = 'one_ble_connect'});
-  /// Sessions and subscriptions the OS restored; replayed once when the Dart side attaches.
+  /// Android 26+ PendingIntent scan; iOS needs bluetooth-central and a service UUID in every filter.
+  /// The callback runs in a background isolate, also on cold start. [D-13]
+  Future<void> startScan({required List<ScanFilter> filters, required BackgroundScanCallback callback});
+  Future<void> stopScan();
+
+  /// iOS state restoration. Stores the opt-in natively; from the next launch on, managers are
+  /// created at plugin registration with restore ids "$id.central" / "$id.peripheral". [D-16]
+  Future<void> enableRestoration({String id = 'one_ble_connect'});
+  Future<void> disableRestoration();
+  /// Restored sessions/subscriptions, replayed once to the first listener on the main isolate.
   Stream<RestoredState> get restored;
+
+  /// Android: optional connectedDevice foreground service that keeps sessions alive. [D-11]
+  Future<void> startForegroundService(ForegroundServiceConfig config);
+  Future<void> stopForegroundService();
+}
+/// Must be a top-level or static function.
+typedef BackgroundScanCallback = Future<void> Function(List<ScanResult> results);
+final class RestoredState {
+  List<BleSession> get sessions;
+  List<BleSubscription> get subscriptions;
+  bool get wasScanning;
+}
+final class ForegroundServiceConfig {
+  const ForegroundServiceConfig({
+    required String notificationTitle,
+    String? notificationText,
+    String? notificationIcon,
+    String channelName = 'Bluetooth',
+  });
 }
 ```
 
 ---
 
-## 9. Helpers (pure Dart, tree-shaken)
+## 9. Logging
 
-`package:one_ble_connect/helpers.dart`: `BleUuids` (SIG assigned numbers), `AdvertisementParser`
-(raw AD structures → `Advertisement`), `IBeacon`/`Eddystone`/`AltBeacon` parsers,
-`ByteReader`/`ByteWriter` (little/big endian, SFLOAT/FLOAT, UTF-8), profile codecs
-(`BatteryLevel`, `DeviceInformation`, `HeartRateMeasurement`, `EnvironmentalSensing`, …).
-Full list in the Phase 2 task files.
+```dart
+enum BleLogLevel { trace, debug, info, warning, error, off }
+final class BleLogRecord {
+  DateTime get time;
+  BleLogLevel get level;
+  String get category;               // "scan", "gatt", "queue", "native.android", ...
+  String get message;
+  DeviceId? get deviceId;
+  Object? get error;
+}
+```
+No telemetry. Nothing leaves the device.
 
 ---
 
-## 10. Testing (`package:one_ble_connect_testing`)
+## 10. Libraries specified in Phase 2
 
-`FakeBle.install()` replaces the platform with an in-memory backend. `VirtualPeripheral` scripts a
-device: advertisement, GATT database, read/write handlers, notification streams, failures
-(disconnect now, GATT error, delay). `FakeBle.setCapabilities(...)` simulates platform limits.
-Same `BleException`s as real platforms.
+- `package:one_ble_connect/helpers.dart`: SIG UUID names, advertisement parser, iBeacon / Eddystone /
+  AltBeacon parsers, `ByteReader`/`ByteWriter`, profile codecs (Battery, Device Information, Heart
+  Rate, Environmental Sensing, …).
+- `package:one_ble_connect_testing`: `FakeBle` backend and scripted `VirtualPeripheral`s.
+  Fixed now: the core reads time only through an injectable clock and `Timer`s, so tests using
+  `fake_async` control every timeout, backoff and throttle window.
 
 ---
 
@@ -527,39 +728,44 @@ Same `BleException`s as real platforms.
 
 ```dart
 sealed class BleException implements Exception {
-  String get message; String? get nativeCode; Object? get nativeDetails; // raw platform status [Q9]
+  String get message;
+  int? get nativeCode;        // raw platform status, when there is one
+  Object? get nativeDetails;  // platform name/description, for logs
 }
-final class BleNotSupported extends BleException { String get feature; String? get reason; }
+final class BleNotSupported extends BleException { String get feature; }
 final class BlePermissionDenied extends BleException { List<String> get permissions; bool get permanent; }
 final class BlePoweredOff extends BleException {}
-final class BleMisconfigured extends BleException { String get fix; } // missing manifest/Info.plist/target SDK
-final class BleTimeout extends BleException { Duration get after; String get operation; }
-final class BleDisconnected extends BleException { DeviceId get id; int? get status; }
-final class BleConnectionFailed extends BleException { DeviceId get id; int? get status; }
-final class BleGattError extends BleException { GattStatus? get status; int get rawStatus; bool get isSecurity; }
+final class BleMisconfigured extends BleException { String get fix; }
+final class BleTimeout extends BleException { BleTimeoutOperation get operation; Duration get after; }
+final class BleConnectionFailed extends BleException { DeviceId get id; }
+final class BleDisconnected extends BleException { DeviceId get id; }
+final class BleCancelled extends BleException {}            // cancelConnect / BleCancellation
+final class BleGattError extends BleException { GattStatus get status; bool get isSecurity; }
 final class BleGattNotFound extends BleException { String get what; }
-final class BleBusy extends BleException {}                 // transient, retried by the core first
+final class BleWriteIncomplete extends BleException { int get bytesSent; BleException get cause; }
+final class BleBusy extends BleException {}
 final class BleScanInProgress extends BleException {}
 final class BleScanThrottled extends BleException { Duration get retryAfter; }
-final class BleResourceExhausted extends BleException {}    // out of scanners / advertisers / connections
+final class BleResourceExhausted extends BleException {}
 final class BleAdvertiseDataTooLarge extends BleException { int get maxBytes; }
 final class BleInvalidArgument extends BleException {}
-final class BleCancelled extends BleException {}            // the caller cancelled (e.g. session closed)
+final class BleInvalidState extends BleException {}         // API misuse, e.g. a second respond()
 final class BleUnknownError extends BleException {}
+
+/// Growable value set. [D-17]
+final class BleTimeoutOperation {
+  String get name;
+  // One `static const BleTimeoutOperation` each: connect, read, write, readDescriptor,
+  // writeDescriptor, subscribe, discover, mtu, rssi, phy, bond, l2cap, serverResponse.
+}
 ```
 
 ---
 
-## 12. Logging
+## 12. Out of scope for 1.0 (recorded in BACKLOG.md)
 
-```dart
-enum BleLogLevel { trace, debug, info, warning, error, off }
-final class BleLogRecord {
-  DateTime get time; BleLogLevel get level; String get category; // "scan", "gatt", "native.android", …
-  String get message; DeviceId? get deviceId; Object? get error;
-}
-```
-No telemetry. Nothing leaves the device.
+Connection-parameter events (Android 37.2+ only), peripheral-side connection latency (iOS only),
+clearing the GATT cache (no public API), Bluetooth Classic transport.
 
 ---
 
@@ -567,19 +773,27 @@ No telemetry. Nothing leaves the device.
 
 | # | Decision | Proposal |
 |---|---|---|
-| D-1 | Minimum Android **app target SDK** | 31. Older targets get `BleReadiness.misconfigured`. (Manifest caps `maxSdkVersion=30` on legacy permissions otherwise break target ≤30 apps on 31+ devices.) |
-| D-2 | Location on Android | Merge `BLUETOOTH_SCAN` with `neverForLocation` by default; apps that need location-derived scanning pass `scanForLocation: true` and override the manifest (documented). |
-| D-3 | Turning Bluetooth on/off | No `enable()`/`disable()`. Only `requestEnable()` (Android dialog). |
-| D-4 | MTU | `requestMtu()` returns the negotiated value, never promises the request. Android requests 517 automatically after connect (`ConnectOptions.requestMtu`). iOS returns the current MTU. |
-| D-5 | Hints | `ScanMode` and `ConnectionPriority` on Android are hints. On iOS `requestConnectionPriority` throws `BleNotSupported` (no API). Non-default `ScanMode` on iOS is ignored and reported by `capabilities.scanModeHonoured=false`. This is the only deliberate exception to "no silent no-ops". |
-| D-6 | Address filter | `ScanFilter.deviceIds` is the portable filter. `ScanFilter.address` is Android-only and throws elsewhere. |
-| D-7 | Android scan throttle | Guard on by default: 5 starts / 30 s; default action `wait` (delay the start). |
-| D-8 | Dart-side scan filtering | Name prefix, manufacturer data and service data are filtered in Dart on iOS (native only for service UUIDs). In the background on iOS only service-UUID filters work; others throw at `background.start`. |
-| D-9 | Streams a platform cannot produce | Throw `BleNotSupported` on `listen` (e.g. `servicesChanged` on Android < 31). |
-| D-10 | Reconnect | Default `ReconnectPolicy.none`. Offer `backoff` (Dart, portable) and `system` (OS-level). |
-| D-11 | Bonding | `bond()` on Android only; iOS throws (pairing is OS-driven when an encrypted attribute is touched — documented recipe). (b) Plugin ships an **optional** `connectedDevice` foreground service for Android background connections, configured from Dart. |
-| D-12 | `notify()` completion | Completes when queued by the OS; `confirm: true` waits for indication confirmation on Android, throws on iOS. Values longer than a central's `maxUpdateLength` throw `BleInvalidArgument` (never silently truncated). |
-| D-13 | Background entry point | Headless Dart callback (registered callback handle, background isolate) for background scan results and restored events — not store-and-replay. |
-| D-14 | Connection events | `BleCentral.systemConnectionEvents` (iOS 13+; Android only for CDM-associated devices). `BlePeripheral.centralConnections` Android-only. PLAN §2 "connection events" row becomes Android ✅ / iOS ❌ for the peripheral role. |
-| D-15 | Platform matrix | Adopt the corrections in `platform/android.md §9` and `platform/ios.md §10a`, with the legend split "⚠️ API n+" vs "⚠️ differs". |
-| D-16 | iOS manager creation | Lazy (first Bluetooth call) unless `BleRestoration.enable()` ran at startup. |
+| D-1 | Android minimum **app target SDK** | 31. `prepare()` returns `misconfigured`; every other call throws `BleMisconfigured`. |
+| D-2 | Location on Android | `BLUETOOTH_SCAN` merged with `neverForLocation`. Apps needing location-derived scans pass `scanForLocation: true` and override the manifest (documented). |
+| D-3 | Bluetooth on/off | No `enable()`/`disable()`; only `requestEnable()` (Android dialog). |
+| D-4 | MTU | `requestMtu()` returns the negotiated value. Android requests 517 after connect by default. iOS returns the current MTU. |
+| D-5 | Hints | Exactly H-1..H-4 (§0.6) may be ignored silently; everything else throws `BleNotSupported`. |
+| D-6 | Device filter / identity | `ScanFilter.deviceIds` is portable; `address` is Android-only. `DeviceId` stays opaque (no address type in 1.0). |
+| D-7 | Android scan throttle | Guard on: 5 starts / 30 s, action `wait`. |
+| D-8 | Dart-side filtering | Native filters where available, the rest in Dart. iOS background: every filter must contain a service UUID (other conditions still applied in Dart); filters without one throw. |
+| D-9 | Unavailable streams | Error event `BleNotSupported`, then close. |
+| D-10 | Reconnect | Default `none`; `backoff` (Dart) and `system` (OS) available. |
+| D-11 | Bonding / Android background | (a) `bond()` Android only; iOS pairing is OS-driven (cookbook recipe). (b) Plugin ships an optional `connectedDevice` foreground service controlled from Dart. |
+| D-12 | Server `notify()` | Completes when queued; `confirm: true` waits for indication confirmation (Android). Never truncates. |
+| D-13 | Background scan delivery | Headless callback in a background isolate. Restoration is replayed on the main isolate. |
+| D-14 | Connection events | `systemConnectionEvents` (iOS 13+; Android CDM only; relies on unconfirmed iOS behaviour, ios.md §10 #17). `centralConnections` Android only. PLAN matrix gets a "Peripheral: connection events" row: Android ✅, iOS ❌. |
+| D-15 | Platform matrix | Adopt android.md §9 + ios.md §10a, legend split "⚠️ API n+" / "⚠️ differs". Web "Scan with filters" becomes "via device picker" (`BleAccessories.pick`). |
+| D-16 | iOS manager creation | Lazy, unless restoration was enabled (then created at plugin registration on later launches). `checkPermissions`/`states` never create a manager before the app asks. |
+| D-17 | API evolution | `BleException` subtypes frozen at 1.0 (new failures → existing subtype + code). `GattStatus`, `BleTimeoutOperation` are growable classes. Enums are closed; `unknown` members added now. |
+| D-18 | Concurrent scans | One scan per app; a second `scan()` errors with `BleScanInProgress` (no merging). |
+| D-19 | iOS AccessorySetupKit mode | Opt-in per app; when on, `prepare()` skips the Bluetooth prompt and `scan()` only returns accessories picked via `BleAccessories`. Needs device tests before Phase 5. |
+| D-20 | Default timeouts | Connect 15 s, GATT op 10 s, bond 60 s, server response 25 s. A GATT op timeout **disconnects the session** (behavior.md B-Q-2). |
+| D-21 | `writeLarge` default | `withResponse` (safe); `withoutResponse` is opt-in for throughput. |
+| D-22 | L2CAP PSM exchange | App's job + cookbook recipe; no helper in 1.0. |
+| D-23 | `connect()` completes after MTU + discovery | Yes by default. An MTU failure is logged, not fatal; a discovery failure fails `connect`. |
+| D-24 | iOS read vs notification | Accept the platform behaviour (behavior.md B-GR-2): a pending read may be completed by a notification value. Documented, not hidden. |
