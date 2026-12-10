@@ -142,7 +142,8 @@ Every rule holds on every platform unless a platform note says otherwise. Each r
 ### 6.3 `writeLarge`
 - **B-WL-1** [fake] Chunks of `chunkSize ?? maxWriteLength(type)`, in order, `onProgress` after each
   chunk. On failure or cancellation (checked between chunks) throws
-  `BleWriteIncomplete(bytesSent, cause)`, with `cause` `BleCancelled` for cancellation.
+  `BleWriteIncomplete(bytesSent, cause)`, with `cause` `BleCancelled` for cancellation. A
+  `BleCancellation` already cancelled before the call throws `BleCancelled` with no native call.
 - **B-WL-2** [device] `withoutResponse` pacing uses OS flow control (iOS `canSendWriteWithoutResponse`
   / `peripheralIsReady`; Android `onCharacteristicWrite` per packet). No sleeps.
 
