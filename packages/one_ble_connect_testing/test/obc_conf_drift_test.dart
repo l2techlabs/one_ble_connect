@@ -1,7 +1,9 @@
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:one_ble_connect/helpers.dart';
 import 'package:one_ble_connect/one_ble_connect.dart';
 import 'package:one_ble_connect_platform_interface/one_ble_connect_platform_interface.dart';
 import 'package:one_ble_connect_testing/one_ble_connect_testing.dart';
@@ -135,7 +137,10 @@ void main() {
   });
 
   test('control-point command bytes and lengths match ObcConf and the peer', () async {
-    final rows = table('Control point');
+    final rows = [
+      for (final r in table('Control point'))
+        if (ticks(r[0]).single.startsWith('cmd')) r,
+    ];
     expect({for (final r in rows) ticks(r[0]).single}, commands.keys.toSet());
     final fake = FakeBle.install();
     final p = VirtualPeripheral.conformancePeer();
@@ -183,5 +188,52 @@ void main() {
       BleUuid.short(int.parse(fields['solicitedServiceUuids']!.single.substring(2), radix: 16)),
     ]);
     expect(adv.connectable, fields['connectable']!.single == 'true');
+  });
+
+  test('txPowerLevel and the address row', () {
+    final fields = {for (final r in table('Advertisement')) ticks(r[0]).single: r[1]};
+    expect(ObcConf.advertisement().txPowerLevel, int.parse(ticks(fields['txPowerLevel']!).single));
+    expect(fields['address'], contains('public address'));
+  });
+
+  test('variant 2: connectable, non-scannable extended, both parts in one payload', () {
+    final v0 = ObcConf.advertisement();
+    final v2 = ObcConf.advertisement(variant: 2);
+    expect([v2.extended, v2.connectable, v2.scanResponse], [true, true, null]);
+    expect(v2.secondaryPhy, AdvertisementPhy.le1M);
+    final d = v2.advertisingData;
+    expect(d.serviceUuids, v0.advertisingData.serviceUuids);
+    expect(d.manufacturerData, v0.advertisingData.manufacturerData);
+    expect(d.includeTxPower, isTrue);
+    expect(d.localName, v0.scanResponse!.localName);
+    expect(d.serviceData, v0.scanResponse!.serviceData);
+    expect(v2.solicitedServiceUuids, v0.solicitedServiceUuids);
+    final payload = encodeAdvertisingData(
+      serviceUuids: d.serviceUuids,
+      solicitedServiceUuids: v2.solicitedServiceUuids,
+      serviceData: d.serviceData,
+      manufacturerData: d.manufacturerData,
+      txPowerLevel: v2.txPowerLevel,
+      localName: d.localName,
+    );
+    expect(payload.length, lessThanOrEqualTo(251));
+    final variants = {for (final r in table('Advertisement')) ticks(r[0]).single: r[1]};
+    expect(variants['2'], contains('non-scannable'));
+  });
+
+  test('default notify period 0: a subscribed notifyCounter sends nothing on its own', () {
+    fakeAsync((async) {
+      final row = table('Control point').firstWhere((r) => ticks(r[0]).single == 'notifyPeriod');
+      expect(ticks(row[1]).first, '0');
+      final fake = FakeBle.install();
+      final p = VirtualPeripheral.conformancePeer();
+      final services = track(connectAndDiscover(fake, p));
+      async.elapse(Duration.zero);
+      final h = charHandle(services().value! as List<PlatformService>, ObcConf.notifyCounter);
+      final gatt = collect(fake.gattEvents);
+      track(fake.setNotifyMode(p.id.value, h, PlatformNotifyMode.notify));
+      async.elapse(const Duration(minutes: 1));
+      expect(gatt, isEmpty);
+    });
   });
 }

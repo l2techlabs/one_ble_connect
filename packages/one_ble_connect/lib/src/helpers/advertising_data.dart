@@ -8,6 +8,10 @@ import '../model/identifiers.dart';
 /// size), manufacturer data (ascending company id), tx power, local name (shortened type 0x08 when
 /// [shortenedName]). No length limit is applied; callers check the 31 / 251 / 1650-byte limits.
 /// Used by app tests and by one_ble_connect_testing for VirtualPeripheral raw bytes.
+///
+/// [flags] outside 0–255, a company id outside 0–0xFFFF or [txPowerLevel] outside −127..127 →
+/// [RangeError]; a data byte outside 0–255 or an AD structure over 254 data bytes →
+/// [ArgumentError].
 Uint8List encodeAdvertisingData({
   int? flags = 0x06,
   String? localName,
@@ -18,9 +22,22 @@ Uint8List encodeAdvertisingData({
   Map<int, List<int>> manufacturerData = const {},
   int? txPowerLevel,
 }) {
+  if (flags != null) RangeError.checkValueInInterval(flags, 0, 0xff, 'flags');
+  if (txPowerLevel != null)
+    RangeError.checkValueInInterval(txPowerLevel, -127, 127, 'txPowerLevel');
+  for (final id in manufacturerData.keys) {
+    RangeError.checkValueInInterval(id, 0, 0xffff, 'manufacturerData company id');
+  }
+  for (final data in [...manufacturerData.values, ...serviceData.values]) {
+    if (data.any((b) => b < 0 || b > 0xff)) {
+      throw ArgumentError.value(data, 'data', 'values must be bytes (0–255)');
+    }
+  }
   final out = BytesBuilder(copy: false);
   void ad(int type, List<int> data) {
-    if (data.length > 254) throw ArgumentError('AD structure 0x${type.toRadixString(16)} too long');
+    if (data.length > 254) {
+      throw ArgumentError('AD structure 0x${type.toRadixString(16)} is over 254 data bytes');
+    }
     out
       ..addByte(data.length + 1)
       ..addByte(type)
@@ -38,7 +55,7 @@ Uint8List encodeAdvertisingData({
     }
   }
 
-  if (flags != null) ad(0x01, [flags & 0xff]);
+  if (flags != null) ad(0x01, [flags]);
   uuidLists(serviceUuids, const [0x03, 0x05, 0x07]);
   uuidLists(solicitedServiceUuids, const [0x14, 0x1f, 0x15]);
   for (final size in const [2, 4, 16]) {

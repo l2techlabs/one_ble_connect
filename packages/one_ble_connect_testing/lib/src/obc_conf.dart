@@ -68,8 +68,14 @@ abstract final class ObcConf {
   /// Value of [staticRead].
   static const List<int> staticValue = [0x4f, 0x42, 0x43, 0x01];
 
-  /// Peer item 4: the public address.
-  static const String address = 'C0:0B:C0:00:00:01';
+  /// Peer item 4: the public address the peer advertises on (test value).
+  static const String address = '02:0B:C0:00:00:01';
+
+  /// Value of the tx power AD.
+  static const int txPowerLevel = 0;
+
+  /// Default notify counter period: off.
+  static const Duration defaultNotifyPeriod = Duration.zero;
 
   /// `01 rr`: disconnect now with HCI reason rr.
   static const int cmdDisconnect = 0x01;
@@ -99,25 +105,30 @@ abstract final class ObcConf {
   /// `09 lo hi`: notify counter period, uint16 LE milliseconds (0 = off).
   static const int cmdNotifyPeriod = 0x09;
 
-  /// Peer item 5. Variant 0: the default payload; 1: manufacturer data `03 04`; 2: variant 0
-  /// advertised as extended.
-  static VirtualAdvertisement advertisement({int variant = 0}) => VirtualAdvertisement(
-    advertisingData: AdvertiseData(
-      serviceUuids: [service],
-      manufacturerData: {
-        0xffff: variant == 1 ? const [0x03, 0x04] : const [0x01, 0x02],
-      },
-      includeTxPower: true,
-    ),
-    scanResponse: AdvertiseData(
-      localName: name,
-      serviceData: {
-        BleUuid.short(0xfff0): const [0xaa, 0xbb],
-      },
-    ),
-    solicitedServiceUuids: [BleUuid.short(0xfff1)],
-    extended: variant == 2,
-    secondaryPhy: variant == 2 ? AdvertisementPhy.le1M : AdvertisementPhy.none,
-    address: address,
-  );
+  /// Peer item 5. Variant 0: the default payload (legacy, connectable, scannable); 1: manufacturer
+  /// data `03 04`; 2: extended, connectable, non-scannable, both parts in the advertising data.
+  static VirtualAdvertisement advertisement({int variant = 0}) {
+    final manufacturer = {
+      0xffff: variant == 1 ? const [0x03, 0x04] : const [0x01, 0x02],
+    };
+    final serviceData = {
+      BleUuid.short(0xfff0): const [0xaa, 0xbb],
+    };
+    final extended = variant == 2;
+    return VirtualAdvertisement(
+      advertisingData: AdvertiseData(
+        serviceUuids: [service],
+        manufacturerData: manufacturer,
+        includeTxPower: true,
+        localName: extended ? name : null,
+        serviceData: extended ? serviceData : const {},
+      ),
+      scanResponse: extended ? null : AdvertiseData(localName: name, serviceData: serviceData),
+      solicitedServiceUuids: [BleUuid.short(0xfff1)],
+      txPowerLevel: txPowerLevel,
+      extended: extended,
+      secondaryPhy: extended ? AdvertisementPhy.le1M : AdvertisementPhy.none,
+      address: address,
+    );
+  }
 }

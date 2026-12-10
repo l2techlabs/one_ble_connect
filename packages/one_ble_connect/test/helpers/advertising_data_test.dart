@@ -44,7 +44,87 @@ void main() {
       shortenedName: true,
     );
     expect(bytes.sublist(0, 2), [17, 0x07]);
-    expect(bytes.sublist(2, 18), uuid.toBytes());
+    // Little-endian on air: the canonical string reversed byte by byte.
+    expect(bytes.sublist(2, 18), [
+      0xf0, 0xde, 0xbc, 0x9a, 0x78, 0x56, 0x34, 0x12, //
+      0x78, 0x56, 0x34, 0x12, 0x78, 0x56, 0x34, 0x12,
+    ]);
     expect(bytes.sublist(18), [0x02, 0x08, 0x4e]);
+  });
+
+  test('32-bit service data (0x20) and 128-bit solicited UUIDs (0x15)', () {
+    final u128 = BleUuid.parse('00112233-4455-6677-8899-aabbccddeeff');
+    final bytes = encodeAdvertisingData(
+      flags: null,
+      serviceData: {
+        BleUuid.short(0x12345678): const [0x01],
+      },
+      solicitedServiceUuids: [u128],
+    );
+    expect(bytes, [
+      17, 0x15, // solicited 128-bit
+      0xff,
+      0xee,
+      0xdd,
+      0xcc,
+      0xbb,
+      0xaa,
+      0x99,
+      0x88,
+      0x77,
+      0x66,
+      0x55,
+      0x44,
+      0x33,
+      0x22,
+      0x11,
+      0x00,
+      0x06, 0x20, 0x78, 0x56, 0x34, 0x12, 0x01, // 32-bit service data
+    ]);
+  });
+
+  group('validation (api.md §10.1)', () {
+    test('flags outside 0–255 → RangeError', () {
+      expect(() => encodeAdvertisingData(flags: 256), throwsRangeError);
+      expect(() => encodeAdvertisingData(flags: -1), throwsRangeError);
+    });
+
+    test('company id outside 0–0xFFFF → RangeError', () {
+      expect(() => encodeAdvertisingData(manufacturerData: const {0x10000: []}), throwsRangeError);
+      expect(() => encodeAdvertisingData(manufacturerData: const {-1: []}), throwsRangeError);
+    });
+
+    test('tx power outside −127..127 → RangeError', () {
+      expect(() => encodeAdvertisingData(txPowerLevel: 128), throwsRangeError);
+      expect(() => encodeAdvertisingData(txPowerLevel: -128), throwsRangeError);
+      expect(encodeAdvertisingData(flags: null, txPowerLevel: -127), [0x02, 0x0a, 0x81]);
+    });
+
+    test('data bytes outside 0–255 → ArgumentError', () {
+      expect(
+        () => encodeAdvertisingData(
+          manufacturerData: const {
+            1: [256],
+          },
+        ),
+        throwsA(isA<ArgumentError>().having((e) => e is RangeError, 'is RangeError', isFalse)),
+      );
+      expect(
+        () => encodeAdvertisingData(
+          serviceData: {
+            BleUuid.short(0x180d): const [-1],
+          },
+        ),
+        throwsA(isA<ArgumentError>().having((e) => e is RangeError, 'is RangeError', isFalse)),
+      );
+    });
+
+    test('an AD structure over 254 data bytes → ArgumentError', () {
+      expect(
+        () => encodeAdvertisingData(manufacturerData: {1: List.filled(253, 0)}),
+        throwsArgumentError,
+      );
+      expect(encodeAdvertisingData(manufacturerData: {1: List.filled(252, 0)}), hasLength(3 + 256));
+    });
   });
 }

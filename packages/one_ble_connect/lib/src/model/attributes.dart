@@ -97,6 +97,9 @@ final class GattPermissions {
 }
 
 /// One advertising payload: advertising data or scan response (api.md §6).
+///
+/// The constructor is const, so it cannot copy its inputs: the getters return the caller's own
+/// collections. Do not modify them after passing them in.
 final class AdvertiseData {
   /// Creates a payload.
   const AdvertiseData({

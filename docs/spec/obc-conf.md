@@ -42,18 +42,25 @@ L2CAP fakes (T-215b / ADR-0010).
 | Field | Value |
 |---|---|
 | `name` | `OBC-CONF` |
-| `address` | `C0:0B:C0:00:00:01` |
+| `address` | `02:0B:C0:00:00:01` — the public address the peer advertises on (test value; the Bumble peer configures its controller with it) |
 | `advertisingData.serviceUuids` | `service` |
 | `advertisingData.manufacturerData` | company `0xffff`, bytes `0102` |
 | `advertisingData.includeTxPower` | `true` |
+| `txPowerLevel` | `0` (dBm, the value of the tx power AD) |
 | `scanResponse.localName` | `OBC-CONF` |
 | `scanResponse.serviceData` | UUID `0xfff0`, bytes `aabb` |
 | `solicitedServiceUuids` | `0xfff1` (in the scan response) |
 | `connectable` | `true` |
 
-Flags 0x06 precede the advertising data. Both parts fit 31 bytes (legacy). Variants set by
-`cmdRestartAdvertising`: `0` = this payload; `1` = manufacturer data bytes `0304`; `2` = variant 0
-advertised as extended (secondary PHY LE 1M).
+Flags 0x06 precede the advertising data. Both parts fit 31 bytes (legacy).
+
+Variants set by `cmdRestartAdvertising`:
+
+| Variant | Advertisement |
+|---|---|
+| `0` | the payload above (legacy, connectable, scannable) |
+| `1` | as `0`, manufacturer data bytes `0304` |
+| `2` | extended, connectable, non-scannable: no scan response; the advertising data carries every field of both parts of `0` (service UUID, manufacturer data `0102`, tx power, complete local name, service data, solicited UUID), ≤ 251 bytes; primary PHY LE 1M, secondary PHY LE 1M |
 
 ## Control point
 
@@ -72,3 +79,7 @@ ATT `0x80`. Effects that change the link or the database start after the write r
 | `cmdNotifyDuringRead` | `0x07` | — | `1` | the next read of a subscribed characteristic is preceded by a notification of its value |
 | `cmdRejectConnections` | `0x08` | count (uint8) | `2` | the next `count` connections are accepted and terminated within 100 ms (HCI `0x13`), before the ATT MTU exchange |
 | `cmdNotifyPeriod` | `0x09` | period (uint16, ms; 0 = off) | `3` | `notifyCounter` notification period |
+
+| Default | Value |
+|---|---|
+| `notifyPeriod` | `0` (off: `notifyCounter` sends nothing until `cmdNotifyPeriod` sets a period) |

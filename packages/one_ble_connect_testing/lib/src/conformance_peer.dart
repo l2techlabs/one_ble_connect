@@ -45,7 +45,7 @@ VirtualPeripheral _conformancePeer(DeviceId id) {
 
   // Notify counter: while subscribed, notifies an incrementing uint32 every `period` (set by the
   // control point; zero = off).
-  var period = Duration.zero;
+  var period = ObcConf.defaultNotifyPeriod;
   var count = 0;
   Timer? ticker;
   late final VirtualCharacteristic counter;
