@@ -54,14 +54,15 @@ mixin _Connections on _FakeState {
     final link = _links[deviceId] = _Link(p);
     _connectionEvent(deviceId, PlatformConnectionState.connected);
     pending.done.complete();
-    if (profile.mtuBehaviour == FakeMtuBehaviour.iosAutomatic) {
-      _setMtu(link, min(profile.osMaxMtu, p.maxMtu));
-    }
     if (p._rejectConnections > 0) {
+      // Accepted, then terminated before the ATT MTU exchange (connect.failure).
       p._rejectConnections--;
+      link.doomed = true;
       _timer(const Duration(milliseconds: 50), () {
         if (_links[deviceId] == link) _dropLink(deviceId, 0x13);
       });
+    } else if (profile.mtuBehaviour == FakeMtuBehaviour.iosAutomatic) {
+      _setMtu(link, min(profile.osMaxMtu, p.maxMtu));
     }
   }
 
@@ -84,6 +85,7 @@ mixin _Connections on _FakeState {
   @override
   void _closeLink(_Link link) {
     link.closed = true;
+    if (!link.lost.isCompleted) link.lost.complete();
     _links.remove(link.peripheral.id.value);
     _resetSubscriptions(link.peripheral);
     final error = _error(PlatformErrorCode.disconnected, 'link lost');
@@ -115,11 +117,22 @@ mixin _Connections on _FakeState {
     _connectionEvent(
       deviceId,
       PlatformConnectionState.disconnected,
-      PlatformErrorDetails(
-        code: PlatformErrorCode.disconnected,
-        nativeCode: reason,
-        nativeDomain: _ios ? 'CBErrorDomain' : 'gattStack',
-      ),
+      // Android reports the HCI reason as the GATT status; CoreBluetooth reports its own CBError
+      // (supervision timeout → connectionTimeout, anything else → peripheralDisconnected).
+      _ios
+          ? PlatformErrorDetails(
+              code: PlatformErrorCode.disconnected,
+              nativeCode: reason == 0x08 ? 6 : 7,
+              nativeName: reason == 0x08
+                  ? 'CBErrorConnectionTimeout'
+                  : 'CBErrorPeripheralDisconnected',
+              nativeDomain: 'CBErrorDomain',
+            )
+          : PlatformErrorDetails(
+              code: PlatformErrorCode.disconnected,
+              nativeCode: reason,
+              nativeDomain: 'gattStack',
+            ),
     );
   }
 }

@@ -49,25 +49,11 @@ mixin _Gatt on _FakeState {
   void _servicesChanged(VirtualPeripheral p) {
     final link = _links[p.id.value];
     if (link == null) return;
-    final alive = <Object>{};
-    void visit(VirtualService s) {
-      alive.add(s);
-      for (final c in s.characteristics) {
-        alive
-          ..add(c)
-          ..addAll(c.descriptors);
-      }
-      s.included.forEach(visit);
-    }
-
-    p.services.forEach(visit);
-    final removed = [
-      for (final a in link.handleOf.keys)
-        if (!alive.any((x) => identical(x, a))) a,
-    ];
-    for (final a in removed) {
-      link.attributeAt.remove(link.handleOf.remove(a));
-    }
+    // Like Android after onServiceChanged: the next discovery issues new handles for every
+    // attribute (the counter keeps running, so numbers are never reused); every earlier handle
+    // fails notFound.
+    link.handleOf.clear();
+    link.attributeAt.clear();
     if (_has('servicesChangedEvent')) {
       _gatt.add(
         PlatformGattEvent(deviceId: p.id.value, kind: PlatformGattEventKind.servicesChanged),
@@ -193,8 +179,13 @@ mixin _Gatt on _FakeState {
     final c = _attribute<VirtualCharacteristic>(link, characteristicHandle);
     final p = link.peripheral;
     final response = type == PlatformWriteType.withResponse;
+    // The OS sends at most mtu − 3 bytes in a write command; it refuses longer values locally.
+    if (!response && value.length > link.mtu - 3) {
+      throw _error(PlatformErrorCode.invalidArgument, 'write without response over mtu − 3');
+    }
     try {
-      await _peerRequest(p);
+      // A write command is not a request: the control point's reject/delay apply to requests.
+      if (response) await _peerRequest(p);
       _checkWrite(p, c, value, response);
       final reliable = link.reliable;
       if (reliable != null && response) {

@@ -10,6 +10,10 @@ mixin _AdapterScan on _FakeState {
     // A new Dart side: native closes everything it opened before (B-LC-3), without events.
     _stopScan();
     _systemFilter = null;
+    for (final t in _peerTimers) {
+      t.cancel();
+    }
+    _peerTimers.clear();
     for (final id in [..._pending.keys]) {
       _pending
           .remove(id)!

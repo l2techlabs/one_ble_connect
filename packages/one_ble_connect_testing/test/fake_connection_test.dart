@@ -115,7 +115,7 @@ void main() {
       await expectLater(fake.getMtu('p1'), throwsPlatform('disconnected'));
     });
 
-    test('iOS peer disconnect uses CBErrorDomain', () async {
+    test('iOS peer disconnect uses CBErrorDomain peripheralDisconnected', () async {
       final fake = FakeBle.install(profile: FakeProfile.ios18);
       final p = peripheral();
       await connectAndDiscover(fake, p);
@@ -123,7 +123,8 @@ void main() {
       p.disconnect();
       await settle();
       expect(events.single.error!.nativeDomain, 'CBErrorDomain');
-      expect(events.single.error!.nativeCode, 0x13);
+      // CoreBluetooth reports its own CBError, not the HCI reason (review B4).
+      expect(events.single.error!.nativeCode, 7);
     });
 
     test('an operation in flight when the link drops fails disconnected', () {

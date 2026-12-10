@@ -23,8 +23,9 @@ Uint8List encodeAdvertisingData({
   int? txPowerLevel,
 }) {
   if (flags != null) RangeError.checkValueInInterval(flags, 0, 0xff, 'flags');
-  if (txPowerLevel != null)
+  if (txPowerLevel != null) {
     RangeError.checkValueInInterval(txPowerLevel, -127, 127, 'txPowerLevel');
+  }
   for (final id in manufacturerData.keys) {
     RangeError.checkValueInInterval(id, 0, 0xffff, 'manufacturerData company id');
   }

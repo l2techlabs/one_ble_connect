@@ -42,6 +42,10 @@ void main() {
 
 Knobs: `nativeAdapterState`, `simulateIosResetting`, `setPermission`, `misconfiguration`, `locationServicesOn`, `enableRequestAccepted`, `failNext`, `failScan`, `delayNext`, `setLatency`, per-peripheral `advertising`, `systemConnected`, `bonded`, `bondOutcome`, `disconnect(reason:)`, `setServices`. Capability overrides: `FakeProfile.android34.copyWith(capabilities: {'phy2M': false})`.
 
+Not simulated: `autoConnect` (system reconnect is checked on real devices). Location services off makes scans report nothing.
+
+**Versions:** use the same version of `one_ble_connect_testing` as of `one_ble_connect`, exactly (it hooks into the core's internals).
+
 Full API: `docs/spec/api.md` §10.2 in the repository.
 
 BSD-3-Clause.

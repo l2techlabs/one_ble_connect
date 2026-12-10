@@ -317,7 +317,9 @@ class PlatformSystemConnectionEvent {
 // per connection, never reused while the connection lives, so a handle from an earlier discovery
 // fails with notFound instead of reaching a new attribute. (Android descriptors have no public
 // instance id and characteristic instance ids are not documented as unique across services, so
-// OS ids are not used.) The core maps logical handles onto them (api.md §4.1).
+// OS ids are not used.) After a services-changed event the next discovery issues new handles for
+// every attribute (as Android rediscovery yields new objects); every earlier handle then fails with
+// notFound. The core maps logical handles onto them (api.md §4.1).
 // ---------------------------------------------------------------------------------------------
 
 class PlatformDescriptor {

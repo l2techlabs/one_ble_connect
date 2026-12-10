@@ -109,6 +109,13 @@ final class _Link {
   final Map<VirtualCharacteristic, List<Completer<Uint8List>>> pendingReads = Map.identity();
   bool closed = false;
 
+  /// Completes when the link closes; in-flight operations race against it.
+  final Completer<void> lost = Completer<void>();
+
+  /// A link the peer will terminate (control point "reject connections"): its operations wait for
+  /// the drop and fail `disconnected`.
+  bool doomed = false;
+
   int handle(Object attribute) => handleOf.putIfAbsent(attribute, () {
     final h = nextHandle++;
     attributeAt[h] = attribute;
@@ -122,6 +129,11 @@ final class _PendingConnect {
 }
 
 /// A fake native side for `one_ble_connect` (api.md §10.2). Install it with [FakeBle.install].
+///
+/// Not simulated: `PlatformConnectOptions.autoConnect` (a pending connect behaves the same either
+/// way; ReconnectPolicy.system is checked on the E/P targets, `reconnect.system`). Location
+/// services off → scans run but report nothing; the core turns that into B-AD-6's error from
+/// checkPermissions.
 final class FakeBle extends _FakeState with _AdapterScan, _Connections, _Gatt, _Security {
   FakeBle._(super.profile, super._now);
 
@@ -222,6 +234,7 @@ abstract class _FakeState extends BlePlatform {
   final Map<String, Duration> _latency = {};
   final List<FakeCall> _calls = [];
   final Set<Timer> _timers = {};
+  final Set<Timer> _peerTimers = {};
 
   int? _scanId;
   PlatformScanSettings? _scanSettings;
@@ -400,6 +413,13 @@ abstract class _FakeState extends BlePlatform {
     return timer;
   }
 
+  /// A periodic timer owned by a virtual peripheral; cancelled by initialize and uninstall.
+  Timer _peerPeriodic(Duration period, void Function(Timer) callback) {
+    final timer = Timer.periodic(period, callback);
+    _peerTimers.add(timer);
+    return timer;
+  }
+
   Future<void> _sleep(Duration delay) {
     final done = Completer<void>();
     _timer(delay, done.complete);
@@ -488,10 +508,12 @@ abstract class _FakeState extends BlePlatform {
   ) {
     final link = _links[deviceId];
     return _run(operation, [deviceId, ...arguments], deviceId: deviceId, () {
-      if (link == null || link.closed) {
-        throw _error(PlatformErrorCode.disconnected, 'not connected to $deviceId');
-      }
-      return body(link);
+      PlatformException gone() =>
+          _error(PlatformErrorCode.disconnected, 'not connected to $deviceId');
+      if (link == null || link.closed) throw gone();
+      // A link drop while the operation is in flight fails it, like the OS does.
+      final result = link.doomed ? Completer<T>().future : Future.sync(() => body(link));
+      return Future.any([result, link.lost.future.then<T>((_) => throw gone())]);
     });
   }
 
@@ -502,10 +524,11 @@ abstract class _FakeState extends BlePlatform {
   }
 
   void _shutdown() {
-    for (final t in [..._timers, ..._scanTimers.values]) {
+    for (final t in [..._timers, ..._scanTimers.values, ..._peerTimers]) {
       t.cancel();
     }
     _timers.clear();
+    _peerTimers.clear();
     _scanTimers.clear();
     for (final p in _peripherals.values) {
       _resetSubscriptions(p);

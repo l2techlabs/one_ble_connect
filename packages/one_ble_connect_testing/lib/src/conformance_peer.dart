@@ -52,7 +52,7 @@ VirtualPeripheral _conformancePeer(DeviceId id) {
   void restartTicker() {
     ticker?.cancel();
     if (period == Duration.zero || counter.subscription == null) return;
-    ticker = Timer.periodic(period, (t) {
+    ticker = p._fake?._peerPeriodic(period, (t) {
       if (counter.subscription == null || !p.connected) return t.cancel();
       counter
         ..value = _u32(++count)
