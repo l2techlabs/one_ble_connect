@@ -1,4 +1,9 @@
 /// one_ble_connect: a free Bluetooth Low Energy plugin for Flutter.
 ///
-/// Phase 2 in progress: the public API specified in `docs/spec/api.md` lands task by task.
+/// The public API is specified in `docs/spec/api.md`; it lands task by task in Phase 2.
 library;
+
+export 'src/model/capabilities.dart' show BleCapabilities;
+export 'src/model/enums.dart';
+export 'src/model/errors.dart' hide gattStatusFromCode;
+export 'src/model/identifiers.dart';

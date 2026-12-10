@@ -1,0 +1,154 @@
+import 'package:flutter/services.dart';
+import 'package:one_ble_connect_platform_interface/one_ble_connect_platform_interface.dart';
+
+import '../model/errors.dart';
+import '../model/identifiers.dart';
+
+/// Where an error happened, used to fill in the [BleException].
+final class ErrorContext {
+  /// Creates a context.
+  const ErrorContext({required this.operation, this.deviceId, this.timeoutOperation, this.timeout});
+
+  /// The platform operation (BlePlatform method name).
+  final String operation;
+
+  /// The device involved, if any.
+  final DeviceId? deviceId;
+
+  /// The timeout category for native timeouts.
+  final BleTimeoutOperation? timeoutOperation;
+
+  /// The timeout that applied, if known.
+  final Duration? timeout;
+}
+
+/// Android BluetoothGatt stack statuses that fall in the ATT application range (0x80–0x9F) but are
+/// not application errors: GATT_INTERNAL_ERROR, GATT_ERROR, GATT_CONNECTION_CONGESTED,
+/// GATT_CONNECTION_TIMEOUT.
+const Set<int> _androidStackStatuses = {0x81, 0x85, 0x8f, 0x93};
+
+const Set<int> _securityCodes = {0x05, 0x08, 0x0f};
+
+/// Maps any error from the platform layer to a [BleException] (behavior.md B-ER-1).
+BleException toBleException(Object error, ErrorContext context) {
+  if (error is BleException) return error;
+  if (error is PlatformException && error.details is PlatformErrorDetails) {
+    return _fromDetails(error.details as PlatformErrorDetails, error.message, context);
+  }
+  if (error is PlatformException) {
+    return BleUnknownError(
+      message: '${error.code}: ${error.message ?? ''}'.trim(),
+      nativeDetails: error.details,
+    );
+  }
+  if (error is MissingPluginException) {
+    return BleUnknownError(message: 'No native implementation: ${error.message ?? ''}'.trim());
+  }
+  return BleUnknownError(message: error.toString());
+}
+
+BleException _fromDetails(PlatformErrorDetails d, String? message, ErrorContext c) {
+  final code = d.nativeCode;
+  final details = d.nativeName;
+  final id = c.deviceId ?? const DeviceId('');
+  return switch (d.code) {
+    PlatformErrorCode.notSupported => BleNotSupported(
+      feature: c.operation,
+      message: message,
+      nativeCode: code,
+      nativeDetails: details,
+    ),
+    PlatformErrorCode.permissionDenied => BlePermissionDenied(
+      permissions: d.permissions ?? const [],
+      message: message,
+      nativeCode: code,
+      nativeDetails: details,
+    ),
+    PlatformErrorCode.poweredOff => BlePoweredOff(
+      message: message,
+      nativeCode: code,
+      nativeDetails: details,
+    ),
+    PlatformErrorCode.misconfigured => BleMisconfigured(
+      fix: message ?? 'see the setup guide',
+      nativeCode: code,
+      nativeDetails: details,
+    ),
+    PlatformErrorCode.timeout => BleTimeout(
+      operation: c.timeoutOperation ?? BleTimeoutOperation.connect,
+      after: c.timeout ?? Duration.zero,
+      message: message,
+      nativeCode: code,
+      nativeDetails: details,
+    ),
+    PlatformErrorCode.connectionFailed => BleConnectionFailed(
+      id: id,
+      message: message,
+      nativeCode: code,
+      nativeDetails: details,
+    ),
+    PlatformErrorCode.disconnected => BleDisconnected(
+      id: id,
+      message: message,
+      nativeCode: code,
+      nativeDetails: details,
+    ),
+    PlatformErrorCode.gattError => _gattError(d, message),
+    PlatformErrorCode.notFound => BleGattNotFound(
+      what: message ?? c.operation,
+      nativeCode: code,
+      nativeDetails: details,
+    ),
+    PlatformErrorCode.busy => BleBusy(message: message, nativeCode: code, nativeDetails: details),
+    PlatformErrorCode.scanThrottled => BleScanThrottled(
+      retryAfter: Duration.zero,
+      message: message,
+      nativeCode: code,
+      nativeDetails: details,
+    ),
+    PlatformErrorCode.resourceExhausted => BleResourceExhausted(
+      message: message,
+      nativeCode: code,
+      nativeDetails: details,
+    ),
+    PlatformErrorCode.advertiseDataTooLarge => BleAdvertiseDataTooLarge(
+      maxBytes: 0,
+      message: message,
+      nativeCode: code,
+      nativeDetails: details,
+    ),
+    PlatformErrorCode.invalidArgument => BleInvalidArgument(
+      message: message,
+      nativeCode: code,
+      nativeDetails: details,
+    ),
+    PlatformErrorCode.cancelled => BleCancelled(
+      message: message,
+      nativeCode: code,
+      nativeDetails: details,
+    ),
+    PlatformErrorCode.unknown => BleUnknownError(
+      message: message,
+      nativeCode: code,
+      nativeDetails: details,
+    ),
+  };
+}
+
+BleGattError _gattError(PlatformErrorDetails d, String? message) {
+  final raw = d.nativeCode;
+  GattStatus? status;
+  if (raw != null) {
+    final attDomain = d.nativeDomain == 'gatt' || d.nativeDomain == 'CBATTErrorDomain';
+    final androidStack = d.nativeDomain == 'gatt' && _androidStackStatuses.contains(raw);
+    if (attDomain && !androidStack) status = gattStatusFromCode(raw);
+  }
+  status ??= GattStatus.unlikelyError;
+  return BleGattError(
+    status: status,
+    isSecurity: _securityCodes.contains(status.code),
+    message: message,
+    nativeCode: raw,
+    nativeDetails: d.nativeName,
+  );
+}
