@@ -3,7 +3,7 @@
 > Read first, update last. Updated after **every merged task**.
 
 **Stage:** 1 (Android + iOS) · **Phase:** 2 — Pure-Dart core (G1 approved 2026-12-10) · **Last updated:** 2026-12-10
-**Next action:** Phase 2 — T-215a (central fake, ADR-0009), then T-216a (conformance runner), then T-204a onward. fake_async approved 2026-12-10.
+**Next action:** Phase 2 — T-204a (BleAdapter) in review; then T-204b (permissions, prepare). fake_async approved 2026-12-10.
 `main` is protected: both `verify` checks required.
 
 | PR | Task | State |
@@ -20,7 +20,10 @@
 | #14 | T-201a platform interface + Pigeon bridge | merged |
 | #15 | ADR-0008/0009 helpers + testing API | merged |
 | #16 | T-202 models + errors | merged |
-| #17 | T-203 clock + logging | approved, merging |
+| #17 | T-203 clock + logging | merged |
+| #18 | T-215a central fake | merged |
+| #19 | T-216a conformance runner | merged |
+| #20 | T-204a BleAdapter | in review (review fixes applied) |
 
 ## Phase 0 tasks
 
@@ -52,9 +55,10 @@
 |---|---|---|
 | T-201a | Platform interface + Pigeon (central) | done (#14) |
 | T-202 | Models, errors, mapping | done (#16) |
-| T-203 | Clock, timers, logging | in review (#17) |
-| T-215a | Testing: central fake (FakeBle, VirtualPeripheral, profiles) | in review (branch t-215a-central-fake; OBC-CONF layout in docs/spec/obc-conf.md) |
-| T-216a | Conformance runner + `logs.level` [F] | in review (branch t-216a-conformance-runner; T-204a must switch `logs.level` to the public API) |
+| T-203 | Clock, timers, logging | done (#17) |
+| T-215a | Testing: central fake (FakeBle, VirtualPeripheral, profiles) | done (#18) |
+| T-216a | Conformance runner + `logs.level` [F] | done (#19) |
+| T-204a | Core · BleAdapter: states, capabilities, settings | in review (#20; `adapter.state.unknownWait` / `unknownUnauthorized` moved to T-205a) |
 
 ## Blocked / needed from the maintainer
 
@@ -82,8 +86,8 @@ Scenario groups: `docs/spec/conformance.md`.
 
 | Feature (conformance group) | Fake | Android | iOS |
 |---|---|---|---|
-| Adapter state, permissions (`adapter`) | ⬜ | ⬜ | ⬜ |
-| Request enable (`adapter.requestEnable`) | ⬜ | ⬜ | ➖ |
+| Adapter state, permissions (`adapter`) | 🟨 (states, capabilities, settings; permissions T-204b) | ⬜ | ⬜ |
+| Request enable (`adapter.requestEnable`) | 🟩 | ⬜ | ➖ |
 | Scan with filters (`scan`) | ⬜ | ⬜ | ⬜ (address filter ➖) |
 | Extended-advertising scan (`scan.extended`) | — | ⬜ | ⬜ (automatic) |
 | System devices and connection events (`central`) | ⬜ | ⬜ (events: CDM only) | ⬜ |
@@ -103,7 +107,7 @@ Scenario groups: `docs/spec/conformance.md`.
 | Multiple advertising sets (`peripheral.advertise.multipleSets`) | ⬜ | ⬜ | ➖ |
 | Extended / periodic advertising (`peripheral.advertise.extended`) | — | ⬜ | ➖ |
 | Peripheral connection events (`peripheral.centralConnections`) | ⬜ | ⬜ | ➖ |
-| Logs, errors, cancellation (`logs`, `errors`, `cancellation`) | ⬜ | ⬜ | ⬜ |
+| Logs, errors, cancellation (`logs`, `errors`, `cancellation`) | 🟨 (`logs.level`, `errors.unsupportedEarly`) | ⬜ | ⬜ |
 
 Fake "—" = no F scenario (needs a radio). Background and accessory have F scenarios for the API
 plumbing only (stop/disable/list/remove); the behaviour itself is checked on P/M.
