@@ -98,6 +98,23 @@ void main() {
       final r = await _runOne(_scenario('self.hang', (ctx) => Completer<void>().future));
       expect(r, _failed('did not complete'));
     });
+
+    test('a body kept alive by a fast timer fails after the step cap', () async {
+      final r = await _runOne(
+        _scenario('self.spin', (ctx) async {
+          final t = Timer.periodic(const Duration(milliseconds: 1), (_) {});
+          await Completer<void>().future;
+          t.cancel();
+        }),
+        target: FTarget(maxSteps: 50),
+      );
+      expect(r, _failed('did not complete'));
+      expect(
+        r,
+        _failed('harness.cleanup: timer still pending (duration 0:00:00.001000, periodic: true)'),
+      );
+      expect(r.reasons.join(), isNot(contains('created:')), reason: 'no stack trace in reasons');
+    });
   });
 
   group('errors.noLeak', () {
@@ -229,6 +246,25 @@ void main() {
     test('a missing expectation record fails', () async {
       final r = await gated(profile: FakeProfile.android34, expected: const {});
       expect(r, _failed('no recorded expectation'));
+    });
+
+    test('an unknown capability name fails that scenario, not the run', () async {
+      final report = await runConformance(
+        FTarget(),
+        scenarios: [
+          _scenario('self.typo', _ok, capabilities: const ['phy2m']),
+          _scenario('self.ok', _ok),
+        ],
+      );
+      expect(report.results.first, _failed('phy2m'));
+      expect(report.results.last.outcome, Outcome.pass);
+
+      // The recorded expectation exists but the device cannot report the name.
+      final unknown = await _runOne(
+        _scenario('self.typo', _ok, capabilities: const ['nope']),
+        target: FTarget(expectedCapabilities: {'nope': true}),
+      );
+      expect(unknown, _failed('nope'));
     });
 
     test('a gated scenario that fails while expected is a failure, not a skip', () async {

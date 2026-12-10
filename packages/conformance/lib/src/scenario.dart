@@ -49,7 +49,8 @@ final class Scenario {
   /// for the target is `false` for one of them (conformance.md "Capability-gated scenarios").
   final List<String> capabilities;
 
-  /// Only `scan.secondListen`: a Dart `StateError` is not an `errors.noLeak` violation.
+  /// Only `scan.secondListen`: an escaped Dart `StateError` is not reported as an `errors.noLeak`
+  /// violation. It changes only the failure wording: an escaped error still fails the scenario.
   final bool allowsStateError;
 
   /// The scenario body. It throws (e.g. a failed `expect`) to fail and must leave nothing running.

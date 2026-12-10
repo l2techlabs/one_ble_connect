@@ -74,7 +74,7 @@ scenario has only those targets.
 
 ## Harness assertions
 
-Checked by the harness around **every** scenario on every target, not by one scenario.
+Checked by the harness around **every** scenario on every target, not by one scenario. `errors.noLeak` sees only errors that escape the scenario (thrown or unhandled); an error the scenario catches it must assert by type — catching without asserting the type is a review reject.
 
 | Id | Assertion | Rules | Targets | Phase |
 |---|---|---|---|---|

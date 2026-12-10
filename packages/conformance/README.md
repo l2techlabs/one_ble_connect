@@ -23,15 +23,19 @@ T-303 / T-304.
 
 - **errors.noLeak** — an error that escapes the scenario (thrown out of it, or unhandled in its zone)
   fails it. A non-`BleException` is reported as `errors.noLeak`; only a scenario declared with
-  `allowsStateError: true` (`scan.secondListen`) is exempt for `StateError`. Errors a scenario
-  catches itself, it asserts itself (`expect(..., throwsA(isA<BleTimeout>()))`).
+  `allowsStateError: true` (`scan.secondListen`) is exempt for `StateError`, and that only changes
+  the failure wording. **The harness sees escaped errors only.** An error the scenario catches, it
+  must assert by type itself (`await expectLater(f, throwsA(isA<BleTimeout>()))`); catching an
+  error without asserting its type is a review reject.
 - **harness.cleanup** — on F: no peripheral still connected and no pending timer after the body
   (a running scan reports on a timer). Public `isScanning`, open sessions and advertising join
   when the core has them.
 - **⚑ capability gate** — a scenario with `capabilities: [...]` runs when the target's recorded
   expectation is `true`, is skipped when it is `false`, and fails when the device reports a
-  different value or no expectation is recorded. On F the record is the fake's profile.
-- A body that never completes fails (F: nothing left that could finish it, or one day of fake time).
+  different value, no expectation is recorded or the name is not an api.md §2.1 capability. On F
+  the record is the fake's profile.
+- A body that never completes fails (F: nothing left that could finish it, one day of fake time,
+  or 100 000 timer steps).
 
 ## Adding a scenario
 
@@ -52,4 +56,11 @@ T-303 / T-304.
 2. Register it: one line in `lib/src/scenarios.dart`.
 
 That is all: `test/conformance_test.dart` runs every registered scenario on F and checks the id is
-a row of conformance.md. Use `Future.delayed` for waits; on F it runs on fake time.
+a row of conformance.md and every ⚑ name is an api.md §2.1 field.
+
+Rules for scenario bodies:
+- **Always `await expectLater(...)` for async matchers** (`throwsA` on a future, `emits`,
+  `completion`, …). Never use them with a bare `expect`: the check then runs after the body has
+  finished, outside the harness, and hangs or fails the outer test instead of the scenario.
+- Use `Future.delayed` for waits; on F it runs on fake time.
+- Leave nothing running: cancel subscriptions, stop scans, disconnect.

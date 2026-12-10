@@ -14,7 +14,7 @@ import 'package:one_ble_connect_testing/one_ble_connect_testing.dart';
 final class FTarget implements ConformanceTarget {
   /// F with [profile] (default android34). [expectedCapabilities] replaces the recorded
   /// expectations, which on F are the profile's own values.
-  FTarget({FakeProfile? profile, Map<String, bool>? expectedCapabilities})
+  FTarget({FakeProfile? profile, Map<String, bool>? expectedCapabilities, this.maxSteps = 100000})
     : profile = profile ?? FakeProfile.android34,
       _expected = expectedCapabilities;
 
@@ -24,6 +24,10 @@ final class FTarget implements ConformanceTarget {
 
   /// Fake time a scenario may take before it counts as stuck.
   static const Duration limit = Duration(days: 1);
+
+  /// Timer steps a scenario may take before it counts as stuck (e.g. a fast periodic timer that
+  /// keeps a body that never finishes alive).
+  final int maxSteps;
 
   @override
   TargetKind get kind => TargetKind.f;
@@ -75,7 +79,7 @@ final class FTarget implements ConformanceTarget {
         ),
       ),
     );
-    while (true) {
+    for (var step = 0; step < maxSteps; step++) {
       async.flushMicrotasks();
       // Some futures complete on the real microtask queue (e.g. StreamSubscription.cancel's), so
       // give the real event loop a turn before deciding the body waits on a fake timer.
@@ -91,10 +95,12 @@ final class FTarget implements ConformanceTarget {
       if (at == null || at > limit) break; // nothing left that could finish the body
       async.elapse(at > async.elapsed ? at - async.elapsed : Duration.zero);
     }
+    async.flushMicrotasks();
     final cleanup = [
       for (final p in fake.peripherals)
         if (p.connected) 'session to ${p.id.value} still open',
-      for (final t in async.pendingTimers) 'timer still pending: ${t.debugString}',
+      for (final t in async.pendingTimers)
+        'timer still pending (duration ${t.duration}, periodic: ${t.isPeriodic})',
     ];
     async.run((_) => FakeBle.uninstall());
     async.flushMicrotasks();

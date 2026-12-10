@@ -20,6 +20,21 @@ void main() {
     }
   });
 
+  test('every ⚑ capability is a bool field of api.md §2.1', () {
+    final api = File('../../docs/spec/api.md').readAsStringSync();
+    final section = api.substring(api.indexOf('### 2.1'), api.indexOf('## 3.'));
+    final names = {
+      for (final line in section.split('\n').where((l) => l.startsWith('| ')))
+        for (final m in RegExp(r'`(\w+)`(?! \((?:int|Set))').allMatches(line)) m[1]!,
+    };
+    expect(names, containsAll(['phy2M', 'extendedAdvertisingScan', 'periodicAdvertising']));
+    for (final s in scenarios) {
+      for (final c in s.capabilities) {
+        expect(names, contains(c), reason: '${s.id} gates on $c');
+      }
+    }
+  });
+
   test('Phase 2 scenarios are registered', () {
     expect(scenarios.map((s) => s.id), contains('logs.level'));
   });

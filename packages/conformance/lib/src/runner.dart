@@ -114,12 +114,20 @@ Future<ScenarioResult> _runScenario(ConformanceTarget target, Scenario s) async 
   final gate = <String>[];
   var skip = false;
   for (final name in s.capabilities) {
-    final expected = target.expectedCapability(name);
-    if (expected == null) {
-      gate.add('⚑ $name: no recorded expectation for ${target.kind.name}');
+    final bool? expected;
+    final bool reported;
+    try {
+      expected = target.expectedCapability(name);
+      if (expected == null) {
+        gate.add('⚑ $name: no recorded expectation for ${target.kind.name}');
+        continue;
+      }
+      reported = await target.reportedCapability(name);
+    } on Object catch (e) {
+      // e.g. a name that is not an api.md §2.1 capability: fail this scenario, not the run.
+      gate.add('⚑ $name: cannot read the capability: $e');
       continue;
     }
-    final reported = await target.reportedCapability(name);
     if (reported != expected) {
       gate.add('⚑ $name: device reports $reported, recorded expectation is $expected');
     } else if (!expected) {
