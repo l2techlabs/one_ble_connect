@@ -12,6 +12,9 @@ coverage/
 .DS_Store
 
 # Android
+**/android/gradlew
+**/android/gradlew.bat
+**/android/gradle/wrapper/gradle-wrapper.jar
 .gradle/
 local.properties
 *.jks
@@ -27,9 +30,9 @@ xcuserdata/
 DerivedData/
 .build/
 .swiftpm/
-Flutter/ephemeral/
-Flutter/Generated.xcconfig
-Flutter/flutter_export_environment.sh
+**/Flutter/ephemeral/
+**/Flutter/Generated.xcconfig
+**/Flutter/flutter_export_environment.sh
 GeneratedPluginRegistrant.*
 
 # Python test bench
