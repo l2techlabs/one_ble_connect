@@ -985,6 +985,53 @@ void main() {
       });
     });
 
+    test('an MTU request native never settles: connect fails BleTimeout(mtu) at the cap', () {
+      timed((async) {
+        platform.mtuGate = Completer<int>();
+        final s = _Outcome(
+          central.connect(
+            _a,
+            options: const ConnectOptions(operationTimeout: Duration(seconds: 2)),
+          ),
+        );
+        // max(2 × 2 s, 5 s) from send.
+        async.elapse(const Duration(milliseconds: 4999));
+        expect(s.done, isFalse);
+        async.elapse(const Duration(milliseconds: 1));
+        expect(
+          s.error,
+          isA<BleTimeout>().having((e) => e.operation, 'op', BleTimeoutOperation.mtu),
+        );
+        expect(platform.count('discoverServices(${_a.value})'), 0);
+        expect(platform.count('disconnect(${_a.value})'), 1, reason: 'the link is closed');
+        expect(central.sessions, isEmpty);
+      });
+    });
+
+    test('a fatal timeout while disconnecting fails the op; the session closes once', () {
+      timed((async) {
+        final s = _Outcome(
+          central.connect(
+            _a,
+            options: const ConnectOptions(operationTimeout: Duration(seconds: 2)),
+          ),
+        );
+        async.flushMicrotasks();
+        final order = <String>[];
+        track(order, 'a', sessionQueue(s.value!).run('a', never, timeoutOperation: read));
+        async.flushMicrotasks();
+        platform.disconnectGate = Completer<void>();
+        unawaited(s.value!.disconnect());
+        async.elapse(const Duration(seconds: 2));
+        expect(order, ['a BleTimeout']);
+        expect(s.value!.state, SessionState.disconnecting);
+        platform.disconnectGate!.complete();
+        async.flushMicrotasks();
+        expect(s.value!.state, SessionState.closed);
+        expect(platform.count('disconnect(${_a.value})'), 1);
+      });
+    });
+
     test("one session's timeout does not touch another session's queue (B-CN-10)", () {
       timed((async) {
         const options = ConnectOptions(operationTimeout: Duration(seconds: 2));
@@ -1009,6 +1056,51 @@ void main() {
         expect(b.value!.state, SessionState.connected);
         unawaited(b.value!.disconnect());
       });
+    });
+  });
+
+  for (final during in ['MTU request', 'discovery']) {
+    test('resetCore during the $during: no native call, connect stays pending', () {
+      timed((async) {
+        if (during == 'MTU request') {
+          platform.mtuGate = Completer<int>();
+        } else {
+          platform.discoverGate = Completer<List<PlatformService>>();
+        }
+        final s = _Outcome(central.connect(_a));
+        async.flushMicrotasks();
+        platform.calls.clear();
+        resetCore();
+        async.elapse(const Duration(minutes: 1));
+        expect(platform.calls, isEmpty);
+        expect(s.done, isFalse);
+        expect(central.sessions, isEmpty);
+      });
+    });
+  }
+
+  // One native call at a time: after an abort the post-connect step may still be pending natively,
+  // so nothing queued meanwhile may be sent.
+  test('cancel during discovery: an op queued while connecting is never sent', () {
+    timed((async) {
+      platform.discoverGate = Completer<List<PlatformService>>();
+      final s = _Outcome(central.connect(_a));
+      async.flushMicrotasks();
+      final queued = _Outcome(
+        sessionQueue(central.sessions.single).run('probe', () async {
+          platform.calls.add('probe');
+          return 1;
+        }, timeoutOperation: BleTimeoutOperation.read),
+      );
+      platform.disconnectGate = Completer<void>();
+      unawaited(central.cancelConnect(_a));
+      async.flushMicrotasks();
+      expect(platform.calls.contains('probe'), isFalse);
+      platform.disconnectGate!.complete();
+      async.flushMicrotasks();
+      expect(s.error, isA<BleCancelled>());
+      expect(queued.error, isA<BleDisconnected>());
+      expect(platform.calls.contains('probe'), isFalse);
     });
   });
 
