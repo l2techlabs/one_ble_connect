@@ -4,7 +4,7 @@ Status: **draft v2 for G1** · Task: T-103 · Inputs: PLAN.md §2 and Appendix A
 `platform/ios.md` (T-102). Behaviour (ordering, timeouts, cancellation, disconnect) is in `behavior.md`.
 
 This is the contract for `package:one_ble_connect`. **G1 approves §0–§9 and §11–§13.** The helpers
-library and the testing package (§10) are a separate proposed addendum (ADR-0008, ADR-0009, ADR-0010).
+library and the testing package (§10) are an addendum (ADR-0008, ADR-0009 approved; ADR-0010 pending).
 
 **Notation.** Declarations only, no bodies. Unless shown otherwise, classes are `final` with private
 constructors (apps never construct them) — except the `BleException` subtypes, which have public
@@ -719,10 +719,10 @@ No telemetry. Nothing leaves the device.
 
 ---
 
-## 10. Helpers and testing libraries — **proposed addendum, awaiting approval**
+## 10. Helpers and testing libraries — **§10.1 and §10.2 approved 2026-12-10 (ADR-0008, ADR-0009)**
 
-Not covered by the G1 approval. §10.1 is proposed by ADR-0008, §10.2 by ADR-0009, §10.3 is a
-placeholder for ADR-0010. Nothing here is implemented until the maintainer approves the ADR.
+§10.1 (ADR-0008) and §10.2 (ADR-0009) were approved by the maintainer on 2026-12-10. §10.3 is a
+placeholder for ADR-0010, which needs its own approval before T-215b.
 
 ### 10.1 `package:one_ble_connect/helpers.dart` — ADR-0008 (pure Dart, platform-neutral)
 
@@ -836,9 +836,10 @@ Uint8List encodeAdvertisingData({
 /// Apple's published layout: manufacturer data company 0x004C, payload 02 15 + proximity UUID (16
 /// bytes, big-endian = canonical string order; NOT BleUuid.fromBytes, which is little-endian) +
 /// major (uint16 BE) + minor (uint16 BE) + measured power (int8, dBm at 1 m). Name: ADR-0008 Q-b.
-final class IBeacon {
+/// Apple's proximity-beacon ("iBeacon") frame, publicly documented layout. Named neutrally (ADR-0008 Q-b).
+final class AppleProximityBeacon {
   BleUuid get proximityUuid; int get major; int get minor; int get measuredPower;
-  static IBeacon? tryParse(Advertisement advertisement);
+  static AppleProximityBeacon? tryParse(Advertisement advertisement);
 }
 /// Service data for 16-bit UUID 0xFEAA. All multi-byte fields big-endian. Frame types: 0x00 UID,
 /// 0x10 URL, 0x20 TLM; EID (0x30) and unknown types → null.

@@ -1,6 +1,6 @@
 # ADR-0009 · Public API of the testing package, central side
 
-Status: **proposed — awaiting maintainer approval** · Date: 2026-12-10 · Tasks: T-215a, T-216a, T-216b ·
+Status: **accepted (maintainer, 2026-12-10)** · Date: 2026-12-10 · Tasks: T-215a, T-216a, T-216b ·
 Spec: api.md §10.2
 
 ## Context
@@ -86,3 +86,6 @@ Adopt api.md §10.2. Key choices:
 - **Q-c Error-kind enum.** `FakeErrorKind` duplicates the bridge's `PlatformErrorCode` so app tests
   don't import the platform interface. Alternative: re-export `PlatformErrorCode` from the testing
   package. Proposal: keep `FakeErrorKind`.
+
+## Maintainer answers (2026-12-10)
+- Approved as written. Q-a profile set, Q-b determinism defaults and Q-c `FakeErrorKind`: keep as proposed.

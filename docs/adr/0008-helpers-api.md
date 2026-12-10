@@ -1,6 +1,6 @@
 # ADR-0008 · Public API of the helpers library
 
-Status: **proposed — awaiting maintainer approval** · Date: 2026-12-10 · Tasks: T-217, T-218, T-219 ·
+Status: **accepted (maintainer, 2026-12-10)** · Date: 2026-12-10 · Tasks: T-217, T-218, T-219 ·
 Spec: api.md §10.1
 
 ## Context
@@ -70,3 +70,11 @@ Adopt api.md §10.1. Key choices:
 - **Q-c Deferral candidates.** All ten codecs stay in scope per PLAN. If Phase 2 runs long, Blood
   Pressure and Glucose (most fields, medical flags, raw status bit fields) are the first to defer to
   a minor release.
+
+## Maintainer answers (2026-12-10)
+- Approved as written.
+- Q-a: check the SIG assigned-numbers licence first and report back; full table only if redistribution
+  in a BSD-3-Clause package is allowed, else `BleUuids` names only. (First step of T-217.)
+- Q-b: parse the publicly documented frame layout, class named `AppleProximityBeacon`; docs mention
+  iBeacon only descriptively.
+- Q-c: all ten codecs stay in scope.

@@ -9,6 +9,6 @@ One page each: context, decision, consequences. Numbered in order; never renumbe
 | 0003 | Toolchain and minimum OS versions | accepted |
 | 0004 | Dependency policy | accepted |
 | 0005 | Independent test peer on Bumble | accepted; dongle route pending |
-| 0008 | Helpers library public API | proposed |
-| 0009 | Testing package public API, central side | proposed |
+| 0008 | Helpers library public API | accepted |
+| 0009 | Testing package public API, central side | accepted |
 | 0010 | Testing package: peripheral role, L2CAP, background, accessory fakes | planned (before T-215b) |
