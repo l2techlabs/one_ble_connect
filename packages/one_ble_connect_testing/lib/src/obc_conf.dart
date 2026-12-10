@@ -2,11 +2,9 @@ import 'package:one_ble_connect/one_ble_connect.dart';
 
 import 'fake.dart' show VirtualAdvertisement;
 
-// PROVISIONAL (T-215a): conformance.md "Peer" names the OBC-CONF attributes and control-point
-// commands but not their UUIDs or byte encoding, and says the encoding is "defined once in
-// packages/conformance". The testing package cannot depend on packages/conformance (unpublished;
-// conformance depends on the testing package), so the definition lives here until the maintainer
-// decides where the single shared copy goes (see docs/tasks/T-215a.md Log). Not exported.
+// Dart copy of docs/spec/obc-conf.md, the single language-neutral definition of the conformance
+// peer (UUIDs, advertisement, control-point encoding). test/obc_conf_drift_test.dart parses that
+// file and fails on any difference. Not exported.
 
 BleUuid _obc(int n) =>
     BleUuid.parse('4f424300-0000-4000-8000-${n.toRadixString(16).padLeft(12, '0')}');
