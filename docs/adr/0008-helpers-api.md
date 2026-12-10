@@ -20,8 +20,10 @@ Adopt api.md §10.1. Key choices:
    `ArgumentError`; `tryParse` never throws.
 3. **medfloat16 / medfloat32** (GSS names for IEEE 11073-20601 SFLOAT / FLOAT) return a `MedFloat`
    value type: exact mantissa and exponent, or NaN, NRes, ±INFINITY, reserved; plus `double value`.
-   The writer takes `{int? exponent}` and rounds half away from zero; finite mantissas stay clear of
-   the special bit patterns. `uint64` is dropped (not exact on the web; no codec needs it).
+   The writer takes `{int? exponent}` and rounds half away from zero; without an exponent it writes
+   the canonical form (fewest digits that represent the rounded value exactly, 0.1 → (1, −1)); finite
+   mantissas stay clear of the special bit patterns. Codec types, `BleDateTime` and `MedFloat` have
+   value equality, so `decode(encode(x)) == x` holds. `uint64` is dropped (not exact on the web; no codec needs it).
 4. **Advertisement parsing** is one top-level function, `parseAdvertisement`, returning the plugin's
    `Advertisement`. A zero-length AD structure ends the significant part (padding, not an error);
    the complete name beats the shortened one; a repeated manufacturer id or service-data UUID: the

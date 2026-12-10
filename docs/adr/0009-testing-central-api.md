@@ -19,13 +19,16 @@ Adopt api.md §10.2. Key choices:
    handles). The real core runs on top, so tests exercise the real queue, timeouts and error mapping.
 2. **Dependencies**: `one_ble_connect` and `one_ble_connect_platform_interface` only (own packages,
    no third-party dependency).
-3. **Clean start and time.** `install({profile, now, random})` registers the fake and resets the core
-   singletons. Time comes from the core's injectable clock and every delay is a `Timer`, so
-   `fake_async` controls fake latencies and core timeouts alike; `random` seeds reconnect jitter.
+3. **Clean start and time.** `install({FakeProfile? profile, now, random})` (null profile =
+   `android34`) registers the fake and resets the core singletons. Time comes from the core's
+   injectable clock and every delay is a `Timer`, so `fake_async` controls fake latencies and core
+   timeouts alike; `random` seeds reconnect jitter. Without `now` the clock is `DateTime.now` (not
+   faked); the spec gives the `fake_async` clock recipe.
 4. **Knobs.** Native adapter state; `simulateIosResetting()` (emits `unknown`, as the iOS plugin
    does); per-permission check state with a separate request outcome; `misconfiguration` text;
-   location services; the requestEnable outcome; `failNext(operation, kind:, nativeCode:,
-   nativeName:, nativeDomain: 'gatt', times: 1, permissions:, device:)` where operation is a
+   location services (default on); the requestEnable outcome; `failNext(operation, kind:,
+   nativeCode:, nativeName:, nativeDomain:, times: 1, permissions:, device:)` (null domain = the
+   profile's: "gatt" on Android, "CBATTErrorDomain" on iOS) where operation is a
    `BlePlatform` method name (unknown → `ArgumentError`) and `FakeErrorKind` mirrors
    `PlatformErrorCode`; `failScan` for asynchronous scan failures; `delayNext` and `setLatency`;
    recorded `calls`.
@@ -66,7 +69,9 @@ Adopt api.md §10.2. Key choices:
     `background.startForegroundService`, `background.stopForegroundService`;
   - `accessory.pick`, `accessory.listRemove`;
   - `central.systemConnectionEvents` on Android *with* a CDM association (the iOS branch and the
-    Android "no association → `BleNotSupported`" branch are scriptable now).
+    Android "no association → `BleNotSupported`" branch are scriptable now);
+  - `security.removeBond` on Android 36: the "no CDM association → `BleNotSupported`" branch (the
+    central fake assumes an association, so only the success branch and iOS are covered on F).
 
   Every other [F] scenario (adapter, scan, central, connect, reconnect, queue, gatt, link, security,
   cancellation, logs, errors, and both harness assertions) can be scripted with §10.2. T-216a needs

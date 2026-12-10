@@ -772,8 +772,10 @@ final class ByteWriter {
   void uint8(int v); void int8(int v); void uint16(int v); void int16(int v); void uint24(int v);
   void int24(int v); void uint32(int v); void int32(int v); void uint48(int v);
   /// Finite [value] → mantissa × 10^exponent. With [exponent] given: mantissa = value / 10^exponent
-  /// rounded half away from zero. Without: the smallest exponent whose rounded mantissa fits (most
-  /// precision). Finite mantissa range ±2045 (16-bit) / ±8388605 (32-bit), so a finite value never
+  /// rounded half away from zero, written as is. Without: round at the smallest exponent whose
+  /// mantissa fits (most precision), then write the canonical form — the fewest digits that represent
+  /// that rounded value exactly (trailing decimal zeros moved into the exponent; 0.1 → (1, −1),
+  /// 100 → (1, 2), 0 → (0, 0)). Finite mantissa range ±2045 (16-bit) / ±8388605 (32-bit), so a finite value never
   /// collides with a special bit pattern; exponent −8..7 / −128..127. Out of range → RangeError.
   /// NaN → NaN, ±infinity → ±INFINITY.
   void medfloat16(double value, {int? exponent});
@@ -870,7 +872,9 @@ final class AltBeacon {
 
 // ---- Profile codecs (T-219) ----
 // Every codec: a public constructor (validates, RangeError), `factory X.decode(List<int> bytes)`
-// (FormatException), `Uint8List encode()`; == and hashCode by value; decode(encode(x)) == x.
+// (FormatException), `Uint8List encode()`. Every codec type, BleDateTime and MedFloat have value
+// equality (== and hashCode over all fields; lists compared element-wise), which the round-trip
+// guarantee decode(encode(x)) == x relies on.
 // Names carry the `Ble` prefix so they don't clash with app types (Temperature, Pressure, …).
 // Device Information strings (0x2A24–0x2A29) are plain UTF-8: use dart:convert utf8.decode/encode.
 
@@ -880,6 +884,7 @@ final class BleDateTime {
   factory BleDateTime.fromDateTime(DateTime time);   // uses time's own wall-clock fields, no conversion
   int? get year; int? get month; int? get day; int get hours; int get minutes; int get seconds;
   DateTime? toLocalDateTime();                       // null if year, month or day is unknown
+  // == and hashCode over all six fields (value equality).
 }
 
 final class BleBatteryLevel { BleBatteryLevel(int percent); int get percent; }       // 0x2A19 uint8: 0–100 %, 101–255 reserved (accepted, kept raw)
@@ -984,7 +989,10 @@ app tests exercise the real queue, timeouts, filtering and error mapping.
 
 **Time.** The fake reads time only from the core's injectable clock and schedules every delay with
 `Timer`, so `fake_async` controls fake latencies and the core's timeouts, backoff and throttle
-windows alike.
+windows alike. Without `now` the clock is `DateTime.now`, which `fake_async` does **not** fake:
+timers still run on fake time, but timestamps (`ScanResult.timestamp`, `BleLogRecord.time`,
+`FakeCall.at`) are wall-clock. Recipe for fully fake time:
+`fakeAsync((async) { FakeBle.install(now: () => async.getClock(DateTime(2026)).now()); … })`.
 
 ```dart
 final class FakeBle {
@@ -992,8 +1000,8 @@ final class FakeBle {
   /// BleCentral, …: no sessions, no scan, capabilities and log level back to defaults), so each test
   /// starts clean. [now] and [random] are handed to the core: [now] is its clock, [random] drives
   /// reconnect jitter (seed it for exact backoff).
-  static FakeBle install({FakeProfile profile = FakeProfile.android34, DateTime Function()? now,
-      Random? random});
+  /// [profile] null = FakeProfile.android34. [now] null = DateTime.now (see "Time").
+  static FakeBle install({FakeProfile? profile, DateTime Function()? now, Random? random});
   /// Closes every fake link/scan, restores the previous platform and resets the singletons.
   static void uninstall();
 
@@ -1008,14 +1016,15 @@ final class FakeBle {
       Duration after = const Duration(milliseconds: 100)});
   /// What checkPermissions reports for [nativeName], and what it becomes after requestPermissions
   /// ([afterRequest]; null = unchanged). Names are the profile's (Android 31+: BLUETOOTH_SCAN,
-  /// BLUETOOTH_CONNECT, BLUETOOTH_ADVERTISE; Android ≤ 30: ACCESS_FINE_LOCATION; iOS:
+  /// BLUETOOTH_CONNECT, BLUETOOTH_ADVERTISE, and ACCESS_FINE_LOCATION — checked and requested only
+  /// with scanForLocation: true, B-AD-6; Android ≤ 30: ACCESS_FINE_LOCATION; iOS:
   /// CBManagerAuthorization); another name → ArgumentError. Default: all granted.
   /// `overall` is derived the way the native plugins derive it (platform/android.md, ios.md).
   void setPermission(String nativeName, BlePermissionState state, {BlePermissionState? afterRequest});
   /// Non-null → overall `misconfigured` with this fix text (missing manifest entry / Info.plist key /
   /// target SDK < 31) on check, request and prepare.
   String? misconfiguration;
-  bool locationServicesOn;           // Android: see FakeProfile behaviours
+  bool locationServicesOn;           // default true; Android: see FakeProfile behaviours
   bool enableRequestAccepted;        // Android requestEnable dialog outcome (default true)
 
   // ---- peripherals ----
@@ -1028,12 +1037,13 @@ final class FakeBle {
   /// method name from T-201a (ble_api.dart BleHostApi: "connect", "discoverServices",
   /// "readCharacteristic", "setNotifyMode", "startScan", "requestMtu", "createBond", …); an unknown
   /// name → ArgumentError. [device] limits it to calls for that device. [nativeDomain] is the
-  /// namespace of [nativeCode] (ble_api.dart: "gatt", "scan", "status", "bond", "CBATTErrorDomain", …).
+  /// namespace of [nativeCode] (ble_api.dart: "gatt", "scan", "status", "bond", "CBATTErrorDomain", …);
+  /// null = the profile's domain: "gatt" on Android, "CBATTErrorDomain" on iOS (as in "ATT behaviour").
   void failNext(String operation, {required FakeErrorKind kind, int? nativeCode, String? nativeName,
-      String nativeDomain = 'gatt', int times = 1, List<String>? permissions, DeviceId? device});
+      String? nativeDomain, int times = 1, List<String>? permissions, DeviceId? device});
   /// The running scan fails later, like Android onScanFailed: one error scan event with its scanId.
-  void failScan({required FakeErrorKind kind, int? nativeCode, String? nativeName,
-      String nativeDomain = 'scan'});
+  /// [nativeDomain] null = the profile's scan domain: "scan" on Android, "CBErrorDomain" on iOS.
+  void failScan({required FakeErrorKind kind, int? nativeCode, String? nativeName, String? nativeDomain});
   /// The next [times] completions of [operation] are delayed by [delay] (on top of the latency).
   void delayNext(String operation, Duration delay, {int times = 1, DeviceId? device});
   /// Every completion of [operation] is delayed by [latency] (default zero).
@@ -1193,7 +1203,7 @@ come from discovery); virtual characteristics never report them — accepted, no
 | Read / notification share a callback (B-GR-2): opt-in `readCompletesWithNotification` (default false, so tests stay deterministic) | iOS |
 | iBeacon manufacturer data (0x004C, 02 15) withheld from scan results | iOS |
 | Bond state `unknown`; `createBond`, `removeBond`, `bondedDevices` → notSupported | iOS |
-| `removeBond` supported (association assumed in the central fake) | Android 36 |
+| `removeBond` supported (association assumed in the central fake; the "no CDM association → `BleNotSupported`" branch needs ADR-0010) | Android 36 |
 | `startSystemConnectionEvents` → notSupported (no CDM association in the central fake) | Android |
 | ATT error domain "gatt" vs "CBATTErrorDomain" | per platform |
 
