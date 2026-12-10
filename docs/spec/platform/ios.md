@@ -405,7 +405,7 @@ Limits:
 ## 9. Open questions for the API design
 
 - **Q1 — Missing Info.plist key.** Can the native side detect a missing `NSBluetoothAlwaysUsageDescription` (read `Bundle.main.infoDictionary`) and throw a typed error before iOS terminates the app? Proposed: yes, check before creating any manager.
-- **Q2 — Lazy vs eager manager creation.** Eager creation at plugin registration is needed for state restoration (3.8) but triggers the permission prompt at app start, and breaks AccessorySetupKit migration (5). Proposed: create eagerly **only** if the app opted into restoration (e.g. an Info.plist flag or a restore id key we read natively); otherwise lazily on first Dart call.
+- **Q2 — Lazy vs eager manager creation.** Eager creation at plugin registration is needed for state restoration (3.8) but is expected to trigger the permission prompt at app start (UNCONFIRMED, see 2.2), and breaks AccessorySetupKit migration (5). Proposed: create eagerly **only** if the app opted into restoration (e.g. an Info.plist flag or a restore id key we read natively); otherwise lazily on first Dart call.
 - **Q3 — Address filter.** Throw `BleNotSupported` on iOS, or define `ScanFilter.deviceIds` (opaque ids) as the cross-platform filter and keep `address` Android-only?
 - **Q4 — Scan modes and extended/PHY scan options.** Ignore silently with a `capabilities` flag, or throw? PLAN.md says "no silent no-ops", which argues for throwing on any non-default value.
 - **Q5 — Background scan without filter.** Throw at `scan()` time when the app is in the background (or might be backgrounded), or only document it? We can know the app state natively.
