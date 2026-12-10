@@ -128,6 +128,11 @@ final class _PendingConnect {
   bool ready = false; // the scripted latency has passed; waiting for the peripheral
 }
 
+/// The pending native scan-throttle windows of [fake] (one 30 s timer per scan start). They are
+/// the OS's memory of recent starts, not something a test left running, so the conformance F
+/// target leaves them out of harness.cleanup's pending-timer check. Not exported.
+Set<Timer> scanThrottleTimers(FakeBle fake) => Set.unmodifiable(fake._throttleWindows);
+
 /// A fake native side for `one_ble_connect` (api.md §10.2). Install it with [FakeBle.install].
 ///
 /// Not simulated: `PlatformConnectOptions.autoConnect` (a pending connect behaves the same either
@@ -241,6 +246,9 @@ abstract class _FakeState extends BlePlatform {
   List<PlatformScanFilter> _scanFilters = const [];
   bool _scanSilenced = false;
   int _recentScanStarts = 0;
+
+  /// One 30 s timer per native scan start: the OS throttle window (see [scanThrottleTimers]).
+  final Set<Timer> _throttleWindows = {};
   final Map<String, Timer> _scanTimers = {};
   final Set<String> _reportedOnce = {};
 
@@ -528,6 +536,7 @@ abstract class _FakeState extends BlePlatform {
       t.cancel();
     }
     _timers.clear();
+    _throttleWindows.clear();
     _peerTimers.clear();
     _scanTimers.clear();
     for (final p in _peripherals.values) {

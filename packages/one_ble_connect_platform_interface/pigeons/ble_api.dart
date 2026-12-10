@@ -205,6 +205,9 @@ class PlatformScanFilter {
     this.address,
   });
   List<String> serviceUuids;
+
+  /// Not sent by the core (always null); name filtering is Dart-side, because the core compares the
+  /// local name, else the OS-cached name, and a native name filter may compare only one of them.
   String? name;
   int? manufacturerId;
   Uint8List? manufacturerData;

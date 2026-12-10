@@ -12,14 +12,31 @@ import 'scenarios/adapter_request_enable.dart';
 import 'scenarios/adapter_state_getter.dart';
 import 'scenarios/adapter_state_initial.dart';
 import 'scenarios/adapter_state_ios_resetting.dart';
+import 'scenarios/adapter_state_unknown_unauthorized.dart';
+import 'scenarios/adapter_state_unknown_wait.dart';
 import 'scenarios/errors_unsupported_early.dart';
 import 'scenarios/logs_level.dart';
+import 'scenarios/scan_advertisement_parse.dart';
+import 'scenarios/scan_filter_address.dart';
+import 'scenarios/scan_filter_device_ids.dart';
+import 'scenarios/scan_filter_manufacturer.dart';
+import 'scenarios/scan_filter_name.dart';
+import 'scenarios/scan_filter_name_prefix.dart';
+import 'scenarios/scan_filter_or.dart';
+import 'scenarios/scan_filter_service.dart';
+import 'scenarios/scan_filter_service_data.dart';
+import 'scenarios/scan_is_scanning.dart';
+import 'scenarios/scan_second_listen.dart';
+import 'scenarios/scan_single.dart';
+import 'scenarios/scan_timeout.dart';
 
 /// Every registered scenario, in run order. Add one file under scenarios/ and one entry here.
 final List<Scenario> scenarios = <Scenario>[
   adapterStateInitial,
   adapterStateGetter,
   adapterStateIosResetting,
+  adapterStateUnknownWait,
+  adapterStateUnknownUnauthorized,
   adapterCapabilitiesRefresh,
   adapterCapabilitiesValues,
   adapterRequestEnable,
@@ -32,4 +49,17 @@ final List<Scenario> scenarios = <Scenario>[
   adapterLocationOffScanForLocation,
   errorsUnsupportedEarly,
   logsLevel,
+  scanSingle,
+  scanSecondListen,
+  scanTimeout,
+  scanIsScanning,
+  scanFilterService,
+  scanFilterName,
+  scanFilterNamePrefix,
+  scanFilterManufacturer,
+  scanFilterServiceData,
+  scanFilterDeviceIds,
+  scanFilterOr,
+  scanFilterAddress,
+  scanAdvertisementParse,
 ];

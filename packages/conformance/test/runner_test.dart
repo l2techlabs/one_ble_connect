@@ -200,6 +200,39 @@ void main() {
       expect(r, _failed('harness.cleanup'));
     });
 
+    test('a public scan left running fails on isScanning (runner check, any target)', () async {
+      final r = await _runOne(
+        _scenario('self.publicScan', (ctx) async {
+          BleCentral.instance.scan().listen((_) {});
+          await Future<void>.delayed(const Duration(milliseconds: 300));
+        }),
+      );
+      expect(r, _failed('harness.cleanup: isScanning last value is true'));
+    });
+
+    test('the isScanning check also runs after a body that throws', () async {
+      final r = await _runOne(
+        _scenario('self.publicScanThrows', (ctx) async {
+          BleCentral.instance.scan().listen((_) {});
+          await Future<void>.delayed(const Duration(milliseconds: 300));
+          throw const BlePoweredOff();
+        }),
+      );
+      expect(r, _failed('harness.cleanup: isScanning last value is true'));
+      expect(r, _failed('uncaught BleException'));
+    });
+
+    test('a public scan that is cancelled passes', () async {
+      final r = await _runOne(
+        _scenario('self.publicScanTidy', (ctx) async {
+          final sub = BleCentral.instance.scan().listen((_) {});
+          await Future<void>.delayed(const Duration(milliseconds: 300));
+          await sub.cancel();
+        }),
+      );
+      expect(r.outcome, Outcome.pass, reason: r.reasons.join('\n'));
+    });
+
     test('a scenario that cleans up passes', () async {
       final r = await _runOne(
         _scenario('self.tidy', (ctx) async {

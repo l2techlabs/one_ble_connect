@@ -3,7 +3,7 @@
 > Read first, update last. Updated after **every merged task**.
 
 **Stage:** 1 (Android + iOS) · **Phase:** 2 — Pure-Dart core (G1 approved 2026-12-10) · **Last updated:** 2026-12-10
-**Next action:** Phase 2 — T-204b (permissions, prepare) in review on branch t-204b-permissions; then T-205a (scanning). fake_async approved 2026-12-10.
+**Next action:** Phase 2 — T-205a (scanning: single scan, timeout, filters, advertisement) in review (PR #22); then T-205b (de-dup, throttle guard, failures). fake_async approved 2026-12-10.
 `main` is protected: both `verify` checks required.
 
 | PR | Task | State |
@@ -24,7 +24,8 @@
 | #18 | T-215a central fake | merged |
 | #19 | T-216a conformance runner | merged |
 | #20 | T-204a BleAdapter | merged |
-| — | T-204b permissions, prepare (branch t-204b-permissions) | in review (PR not opened yet) |
+| #21 | T-204b permissions, prepare | merged |
+| #22 | T-205a scanning (branch t-205a-scanning) | in review (fresh-review fixes pushed) |
 
 ## Phase 0 tasks
 
@@ -60,7 +61,8 @@
 | T-215a | Testing: central fake (FakeBle, VirtualPeripheral, profiles) | done (#18) |
 | T-216a | Conformance runner + `logs.level` [F] | done (#19) |
 | T-204a | Core · BleAdapter: states, capabilities, settings | done (#20; `adapter.state.unknownWait` / `unknownUnauthorized` moved to T-205a) |
-| T-204b | Core · BleAdapter: permissions, prepare, location | in review (branch t-204b-permissions; scan half of `adapter.locationOff*` moved to T-205a) |
+| T-204b | Core · BleAdapter: permissions, prepare, location | done (#21; scan half of `adapter.locationOff*` moved to T-205a) |
+| T-205a | Core · Scanning: single scan, timeout, filters, advertisement | in review (#22) |
 
 ## Blocked / needed from the maintainer
 

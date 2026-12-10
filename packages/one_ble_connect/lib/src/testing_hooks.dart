@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:meta/meta.dart';
 
 import 'adapter.dart';
+import 'central.dart';
 import 'core/clock.dart';
 import 'core/logger.dart';
 import 'core/random.dart';
@@ -10,7 +11,7 @@ import 'model/enums.dart';
 
 // The single entry point from package:one_ble_connect_testing into the core (ADR-0009,
 // "Consequences"). Not exported; apps never see it. Later tasks extend [resetCore] with the
-// singletons they add (BleCentral, …).
+// singletons they add (BlePeripheral, …).
 
 /// Replaces the core's clock; null restores the system clock.
 @internal
@@ -33,11 +34,13 @@ void setCoreRandom(Random? random) {
 }
 
 /// Resets every core singleton to its initial state: system clock, unseeded random, a fresh
-/// BleAdapter (not initialized, no handlers) and the default log level.
+/// BleAdapter (not initialized, no handlers), a fresh BleCentral (no scan) and the default log
+/// level.
 @internal
 void resetCore() {
   CoreClock.reset();
   CoreRandom.reset();
   resetAdapter();
+  resetCentral();
   coreLogger.level = BleLogLevel.warning;
 }
