@@ -1,0 +1,24 @@
+name: one_ble_connect_example
+description: Example app for one_ble_connect.
+publish_to: none
+version: 1.0.0+1
+resolution: workspace
+
+environment:
+  sdk: ^3.12.0
+  flutter: '>=3.44.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  one_ble_connect: 1.0.0-alpha.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  integration_test:
+    sdk: flutter
+  one_ble_connect_testing: 1.0.0-alpha.0
+
+flutter:
+  uses-material-design: true

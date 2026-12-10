@@ -1,0 +1,19 @@
+name: conformance
+description: Shared behaviour scenarios run against the fake backend and every real platform. Internal, never published.
+publish_to: none
+version: 1.0.0-alpha.0
+resolution: workspace
+
+environment:
+  sdk: ^3.12.0
+  flutter: '>=3.44.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  one_ble_connect_platform_interface: 1.0.0-alpha.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  one_ble_connect_testing: 1.0.0-alpha.0

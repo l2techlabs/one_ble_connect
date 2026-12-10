@@ -1,0 +1,19 @@
+name: one_ble_connect_testing
+description: Fake backend and scripted virtual devices for unit-testing apps that use one_ble_connect, with no Bluetooth hardware.
+version: 1.0.0-alpha.0
+repository: https://github.com/l2techlabs/one_ble_connect/tree/main/packages/one_ble_connect_testing
+issue_tracker: https://github.com/l2techlabs/one_ble_connect/issues
+resolution: workspace
+
+environment:
+  sdk: ^3.12.0
+  flutter: '>=3.44.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  one_ble_connect_platform_interface: 1.0.0-alpha.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
