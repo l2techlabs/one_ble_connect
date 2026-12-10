@@ -1,0 +1,18 @@
+name: spike_a
+description: Throwaway spike a - Pigeon host call + event stream round trip. Not part of the plugin.
+publish_to: none
+version: 0.0.0
+
+environment:
+  sdk: ^3.12.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  integration_test:
+    sdk: flutter
+  pigeon: 30.0.4
