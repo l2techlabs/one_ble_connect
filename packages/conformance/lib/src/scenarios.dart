@@ -14,6 +14,11 @@ import 'scenarios/adapter_state_initial.dart';
 import 'scenarios/adapter_state_ios_resetting.dart';
 import 'scenarios/adapter_state_unknown_unauthorized.dart';
 import 'scenarios/adapter_state_unknown_wait.dart';
+import 'scenarios/central_known_devices.dart';
+import 'scenarios/central_sessions.dart';
+import 'scenarios/central_system_connected.dart';
+import 'scenarios/central_system_connection_events.dart';
+import 'scenarios/central_system_connection_events_one_filter.dart';
 import 'scenarios/connect_basic.dart';
 import 'scenarios/connect_cancel.dart';
 import 'scenarios/connect_cancel_noop.dart';
@@ -100,4 +105,9 @@ final List<Scenario> scenarios = <Scenario>[
   connectMtuFailureNonFatal,
   connectDiscoveryFailure,
   connectDisconnectIdempotent,
+  centralSessions,
+  centralSystemConnected,
+  centralKnownDevices,
+  centralSystemConnectionEvents,
+  centralSystemConnectionEventsOneFilter,
 ];

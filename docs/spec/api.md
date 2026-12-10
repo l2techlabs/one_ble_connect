@@ -36,7 +36,8 @@ Changes from PLAN Appendix A: `prepare()` moved to `BleAdapter`; `scan(filters: 
    (accepted, the OS decides); H-5 *platform-scoped parameters*, ignored on other platforms:
    `AccessoryRequest.optionalServices` (Web only), `AccessoryRequest.displayName` (iOS only),
    `requestPermissions/prepare(scanForLocation)` (Android only), `openSettings(page: location)`
-   (Android only; elsewhere opens the app page). `capabilities` reports whether H-1..H-4 are honoured. Everything else is a
+   (Android only; elsewhere opens the app page), `systemConnectionEvents(services)` (iOS only;
+   Android CDM events are per associated device). `capabilities` reports whether H-1..H-4 are honoured. Everything else is a
    requirement and throws `BleNotSupported` when it cannot be met. **[D-5]**
 7. **Bytes:** outputs are `Uint8List`; inputs accept `List<int>` and are copied.
 8. **Per-session operation queue.** GATT operations on one session run one at a time, in order.
@@ -176,7 +177,8 @@ final class BleCentral {
   Future<List<BleDevice>> knownDevices(List<DeviceId> ids);
 
   /// OS connect/disconnect events for matching peers (iOS 13+; Android only for CDM-associated
-  /// devices; else an error event BleNotSupported, then close). [D-14]
+  /// devices; else an error event BleNotSupported, then close). [D-14] Android: `services` is
+  /// ignored (H-5 platform-scoped). One filter at a time; needs services or ids [B-CN-11].
   Stream<SystemConnectionEvent> systemConnectionEvents({
     List<BleUuid> services = const [],
     List<DeviceId> ids = const [],

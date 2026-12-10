@@ -139,6 +139,7 @@ Checked by the harness around **every** scenario on every target, not by one sce
 | central.systemConnected | peer connected → `systemConnectedDevices` includes it (iOS with `withServices: [OBC-CONF]`); iOS with empty `withServices` → `BleInvalidArgument` | — | F E P | 2 · 5 |
 | central.knownDevices | after the peer was seen, `knownDevices([peer, unknownId])` returns only the peer; no scan starts (`isScanning` stays `false`) | — | F E P | 2 · 5 |
 | central.systemConnectionEvents | iOS: connect/disconnect events for the peer (filter by service and by id); Android without a CDM association → error event `BleNotSupported`, then close | B-ER-2 | F E P | 2 · 5 |
+| central.systemConnectionEvents.oneFilter | two calls with the same filter share one native registration and both get the events; a call with another filter while it is active → error event `BleInvalidState`, then close, no native call; the last cancel stops native once | B-CN-11 | F | 2 · 5 |
 
 ## connect
 | Id | Scenario | Rules | Targets | Phase |
