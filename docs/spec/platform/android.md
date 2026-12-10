@@ -9,12 +9,14 @@ and what our API must report through `capabilities` or throw as `BleNotSupported
 
 **How to read the tags**
 
-- `[S#]` points to a source in [§11 Sources](#11-sources). Every claim has one.
+- `[S#]` points to a source in [§14 Sources](#14-sources). Every claim has one.
+- *(design inference)* marks our own conclusion for the plugin design. It has no source because it
+  is not a platform fact.
 - **UNCONFIRMED** means no official page states it. It may still be true. It must be tested on a
-  real device before we rely on it. All of these are collected in [§10](#10-claims-not-confirmed-from-an-official-page).
+  real device before we rely on it. All of these are collected in [§11](#11-claims-not-confirmed-from-an-official-page).
 - "API N" means the API level where a class, method or constant was **added**. These come from the
   `data-version-added` / `data-version-deprecated` attributes of the official reference pages,
-  read on 2026-12-10 (method in [§11](#11-sources)). The reference now lists levels up to **37**, plus minor levels
+  read on 2026-12-10 (method in [§14](#14-sources)). The reference now lists levels up to **37**, plus minor levels
   **36.1**, **37.1** and **37.2**.
 
 **Assumed baseline:** `minSdk 24`. This is an assumption to be fixed by the baseline ADR (T-008,
@@ -41,24 +43,39 @@ runtime `Build.VERSION.SDK_INT` check and a `capabilities` flag.
 | 37 | 17 | `connectGatt(Context, boolean, …)` overloads **deprecated** in favour of `connectGatt(BluetoothGattConnectionSettings, Executor, BluetoothGattCallback)`; `BluetoothDevice.connect()` / `disconnect()` / `cancelBondProcess()` / `createBond(int)` / `getBondStatus(int)`; `setPin` deprecated and needs `BLUETOOTH_PRIVILEGED` when targeting 37; `PHY_LE_HDT`; `isLeHighDataThroughputPhySupported` [S5][S2] |
 | 37.2 | 17 QPR | `BluetoothGattCallback.onConnectionUpdated` / `BluetoothGattServerCallback.onConnectionUpdated` public [S6][S10] |
 
-Minor levels (36.1, 37.2) cannot be detected by `SDK_INT` alone. **UNCONFIRMED:** the right runtime
-check for minor SDK levels (likely `Build.VERSION.SDK_INT_FULL`); look up before using any 36.1+ API.
+Minor levels (36.1, 37.2) cannot be detected by `SDK_INT` alone. Use `Build.VERSION.SDK_INT_FULL`
+(added in API 36): "The major and minor SDK version of the software currently running on this
+hardware device … Between these, Android may also release minor releases where SDK_INT remains
+unchanged" [S53]. Guard it with `SDK_INT >= 36` before reading it.
 
 ---
 
 ## 2. Permissions and manifest
 
-### 2.1 Per API level [S19][S20][S3]
+### 2.1 Per target SDK × device SDK [S19][S20][S3]
 
-| Device API | Scan | Connect / GATT | Advertise / GATT server | Location |
-|---|---|---|---|---|
-| ≤ 28 (target ≤ 28) | `BLUETOOTH`, `BLUETOOTH_ADMIN` (install-time) | `BLUETOOTH` | `BLUETOOTH_ADMIN` | `ACCESS_COARSE_LOCATION` or `ACCESS_FINE_LOCATION` (runtime) needed for scan **results** [S3] |
-| 29–30 | same | same | same | `ACCESS_FINE_LOCATION` (runtime) needed for scan results when targeting 29+ [S3]. `ACCESS_BACKGROUND_LOCATION` to discover devices from a service / in background [S19] |
-| ≥ 31 (target ≥ 31) | `BLUETOOTH_SCAN` (runtime) | `BLUETOOTH_CONNECT` (runtime) | `BLUETOOTH_ADVERTISE` (runtime) | Not needed if `BLUETOOTH_SCAN` has `usesPermissionFlags="neverForLocation"`; otherwise `ACCESS_FINE_LOCATION` [S19][S3] |
+"The set of permissions that you declare in your app depends on your app's target SDK version" [S19].
+The reference pages also key on the target: "For apps targeting `Build.VERSION_CODES.R` or lower …
+For apps targeting `Build.VERSION_CODES.S` or higher …" [S3][S4]. The **new** permissions only exist on
+devices running 31+ [S20]. So the rule depends on **both** numbers:
 
-The three Android 12 permissions show one "Nearby devices" dialog [S19]. Location services must be
-on for scanning before Android 12; with `neverForLocation`, Android 12+ returns scan results even
-with location services off [S27].
+| App target SDK | Device SDK | Scan | Connect / GATT | Advertise / GATT server | Location for scan results |
+|---|---|---|---|---|---|
+| any | ≤ 28 | `BLUETOOTH_ADMIN` (install-time) | `BLUETOOTH` | `BLUETOOTH_ADMIN` | `ACCESS_COARSE_LOCATION` suffices [S3] |
+| ≤ 28 | 29–30 | same | same | same | `ACCESS_COARSE_LOCATION` suffices ("An App targeting Android Q or later must have `ACCESS_FINE_LOCATION`") [S3] |
+| ≥ 29 | 29–30 | same | same | same | `ACCESS_FINE_LOCATION` [S3]; `ACCESS_BACKGROUND_LOCATION` to discover from a service / in background [S19] |
+| ≤ 30 | ≥ 31 | legacy `BLUETOOTH`/`BLUETOOTH_ADMIN` + location, as for target ≤ 30 above [S3] ("For apps targeting R or lower, this requires … BLUETOOTH_ADMIN") | same | same | `ACCESS_FINE_LOCATION` (target 29–30) / `COARSE` (target ≤ 28) [S3] |
+| ≥ 31 | ≥ 31 | `BLUETOOTH_SCAN` (runtime) | `BLUETOOTH_CONNECT` (runtime) | `BLUETOOTH_ADVERTISE` (runtime) | none with `usesPermissionFlags="neverForLocation"`, else `ACCESS_FINE_LOCATION` [S19][S3] |
+
+**Plugin rule:** the Kotlin layer must read **both** `Build.VERSION.SDK_INT` and
+`context.applicationInfo.targetSdkVersion` to pick the permission set to check and request. Row 4
+(target ≤ 30 on a 31+ device) is the reason: `SDK_INT` alone would ask for permissions the app's
+target does not use. **UNCONFIRMED:** the exact grant behaviour of row 4 (whether the system maps the
+legacy permissions to "Nearby devices"); the reference only states which permission is required.
+
+The three Android 12 permissions show one "Nearby devices" dialog [S19]. Location services: "Turning
+off location services turns off Bluetooth scanning"; on Android 12 and higher, apps that declare
+`neverForLocation` "can get Bluetooth scanning results even when location services are off" [S27].
 
 ### 2.2 Manifest our plugin should merge (draft)
 
@@ -69,19 +86,31 @@ with location services off [S27].
 <uses-permission android:name="android.permission.BLUETOOTH_SCAN"
                  android:usesPermissionFlags="neverForLocation"/>
 <uses-permission android:name="android.permission.BLUETOOTH_CONNECT"/>
-<uses-permission android:name="android.permission.BLUETOOTH_ADVERTISE"/>
 <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" android:maxSdkVersion="30"/>
 ```
 
-Source of each line: [S19]. Design points:
+Source of each line: [S19]. This is the **central-only default**. Opt-in, declared by the app itself
+(not merged by the plugin):
+
+- Peripheral role: `<uses-permission android:name="android.permission.BLUETOOTH_ADVERTISE"/>` [S19].
+- Background: FGS / CDM permissions from §2.3.
+
+Design points:
 
 - **`neverForLocation` filters some beacons:** "If you include `neverForLocation` … some BLE beacons
-  are filtered from the scan results" [S19]. Beacon parsers in our helpers will not see them. The app
-  must be able to opt out (remove the flag and request `ACCESS_FINE_LOCATION` on 31+). The plugin
-  cannot decide this for the app. → open question Q1.
-- `BLUETOOTH_ADVERTISE` and the background/FGS permissions should be **opt-in** for apps that use
-  them, not merged by default, so central-only apps do not show extra permission rows.
-  **UNCONFIRMED** whether Play policy cares; this is a hygiene choice.
+  are filtered from the scan results" [S19]. Beacon parsers in our helpers will not see them. The
+  plugin cannot decide this for the app. → open question Q1.
+- **Apps that need location on 31+ must override the plugin's manifest.** The plugin manifest is a
+  library manifest, so the app's main manifest wins only through merge markers [S54]:
+  - drop the flag: `<uses-permission android:name="android.permission.BLUETOOTH_SCAN"
+    tools:remove="android:usesPermissionFlags"/>`;
+  - lift the cap: `<uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"
+    tools:remove="android:maxSdkVersion"/>` (or `tools:replace` with a new value).
+  The README/cookbook must show this; the plugin then requests `ACCESS_FINE_LOCATION` at runtime on
+  31+ when the merged manifest declares it without a cap. **UNCONFIRMED:** that `tools:remove` on
+  `android:usesPermissionFlags` behaves as documented for generic attributes (verify on a build).
+- Keeping advertise and background permissions opt-in means central-only apps show no extra
+  permission rows. **UNCONFIRMED** whether Play policy cares; this is a hygiene choice.
 - `<uses-feature … required="false">` plus `PackageManager.hasSystemFeature(FEATURE_BLUETOOTH_LE)` at
   runtime → `capabilities.bleSupported` [S19].
 
@@ -99,7 +128,7 @@ Source of each line: [S19]. Design points:
 | `setPairingConfirmation`, `requestSubrateMode`, directed / custom-address advertising, scan by RPA/IRK filter, batch-abbreviated scans | `BLUETOOTH_PRIVILEGED` (system apps only) | — | [S5][S4][S8][S3] |
 
 `BLUETOOTH_PRIVILEGED` is not available to normal apps, so every feature behind it is **not
-supported** for us (see §9).
+supported** for us (see §10).
 
 ---
 
@@ -192,7 +221,7 @@ that follows it recommends a Worker/Job ("can only support short duration commun
 that below Android 12 you can start a foreground service directly from the `PendingIntent` [S29].
 Same permissions as a normal scan; on 29–30 add `ACCESS_BACKGROUND_LOCATION` [S19].
 
-**Design impact:** results arrive in a `BroadcastReceiver`, possibly in a fresh process with **no
+**Design impact** *(design inference)*: results arrive in a `BroadcastReceiver`, possibly in a fresh process with **no
 Flutter engine running**. Our API needs a headless-entry design (a registered top-level Dart callback,
 or persist-and-deliver-on-next-launch). → Q5. "Scheduling periodic scans to find devices is
 discouraged" [S29].
@@ -215,11 +244,23 @@ discouraged" [S29].
 | Connection timeout status | `GATT_CONNECTION_TIMEOUT` (147, 0x93) | 35 | [S4] |
 
 - **autoConnect:** "Whether to directly connect to the remote device (false) or to automatically
-  connect as soon as the remote device becomes available (true)" [S5]. The official guide uses
-  `false` for a direct connect [S37]. **UNCONFIRMED** (not on any official page): that a direct
-  connect has an OS-side timeout around 30 s, and that `autoConnect=true` waits indefinitely and is
-  slower to establish. Our core must apply its own `ConnectOptions.timeout` and cancel with
-  `disconnect()` + `close()`.
+  connect as soon as the remote device becomes available (true)" [S5]. The background guide spells
+  out the two modes [S29]:
+  - Direct connect (`false`): "Try to connect to the peripheral device directly, and fail if the
+    device isn't available. In case of disconnection, the GATT client doesn't automatically try to
+    reconnect."
+  - Auto connect (`true`): "In case of a disconnection initiated by the peripheral or because the
+    peripheral is out of range, the GATT client automatically tries to reconnect when the peripheral
+    is available."
+- **Connection requests are queued by the OS:** "Android 9 (API level 28) and lower allow only one
+  connection request at a time and queue all subsequent requests. In Android 10 and higher, the
+  system groups connection requests for batched execution" [S29]. Consequence for us: on ≤ 28 a
+  pending connect to an absent device blocks later connects, and time spent waiting in the OS queue
+  counts against our `ConnectOptions.timeout` (→ Q6). Our core must apply its own timeout and cancel
+  with `disconnect()` + `close()`. **UNCONFIRMED:** the actual timing numbers (OS-side direct-connect
+  timeout, autoConnect latency).
+- Connections from the background are allowed, "although the connection is closed if your process
+  is killed" [S29].
 - **Timeouts are ours:** no official connect timeout setting exists in the pre-37 API.
   **UNCONFIRMED:** whether `BluetoothGattConnectionSettings` (37) adds one — not read for this study.
 - **Many devices at once:** one `BluetoothGatt` per device. **UNCONFIRMED:** no official page states a
@@ -250,8 +291,10 @@ discouraged" [S29].
 
 - **Connection priority** intervals in ms are **not documented** for any constant [S4]. HIGH is for
   "large amounts of data … Once the transfer is complete, the application should request …
-  BALANCED" [S4]. From API "D" (as printed; likely 37 — **UNCONFIRMED**) a device with a CDM
-  association only accepts priority requests from the associated app [S4].
+  BALANCED" [S4]. The reference announces that, for apps targeting a future release ("Android D";
+  level not yet assigned — `CINNAMON_BUN` = 37 and `BAKLAVA` = 36 already exist [S55]), a device
+  with a CDM association will only accept priority requests from the associated app [S4]. This does
+  not apply to any released level today.
 - **MTU on Android 14+:** "the Android Bluetooth stack requests the BLE ATT MTU to 517 bytes when the
   first GATT client requests an MTU … and disregards all subsequent MTU requests on that ACL
   connection." The final value is `min(517, remoteMtu)`. Payload per write = MTU − headers
@@ -375,7 +418,7 @@ Notes:
   `SecurityException` (stated for the general case; **UNCONFIRMED** wording specifically for
   `connectedDevice`) [S44].
 
-**Design impact:** "background mode" on Android means the app (not the plugin) owns a
+**Design impact** *(design inference)*: "background mode" on Android means the app (not the plugin) owns a
 `connectedDevice` FGS, or the plugin ships an optional one. Either way it needs a notification and
 an Activity-less engine path. → Q5, Q7.
 
@@ -396,7 +439,8 @@ an Activity-less engine path. → Q5, Q7.
 - CDM scanning does **not** need location permission on 26+, but "requires Location Services to be
   enabled" [S13]. **Contradiction in the guide:** prose says BLE selection returns a `ScanResult`
   (matches the `EXTRA_DEVICE` reference), sample code casts to `BluetoothDevice` [S13][S14]. Handle both.
-- An association also unlocks: connection-priority control on 37+ [S4], `requestSubrateMode` [S4],
+- An association also unlocks: connection-priority control for apps targeting a future release
+  ("Android D"; level not yet assigned) [S4], `requestSubrateMode` [S4],
   `setAlias` [S5], FGS-from-background exemption [S44], `removeBond` (36) [S14].
 
 ---
@@ -426,7 +470,7 @@ Permissions: `BLUETOOTH_CONNECT` on 31+ for all server calls [S10]. `getConnecte
 `getConnectionState` on `BluetoothGattServer` throw `UnsupportedOperationException`; use
 `BluetoothManager.getConnectedDevices(GATT_SERVER)` [S10][S30].
 
-Design: one server instance per app process; service registration is serial (queue `addService`);
+Design *(design inference)*: one server instance per app process; service registration is serial (queue `addService`);
 notifications per device are serial (wait for `onNotificationSent`). Subscriber tracking is ours.
 **UNCONFIRMED:** whether the stack itself persists CCCD state for bonded clients across reconnects.
 
@@ -454,8 +498,12 @@ Documented rules:
 - `setAnonymous`: periodic advertising cannot be enabled for that set [S11].
 - PHY / include-TX-power / anonymous are "used only if legacy mode is not used" [S11].
 - "Devices connecting to non-discoverable advertisements cannot initiate bonding" [S11].
-- `getBluetoothLeAdvertiser()` returns null if "Bluetooth LE Advertising is not supported on this
-  device" [S2] → `BleNotSupported` for all advertising.
+- **Is advertising supported at all?** `getBluetoothLeAdvertiser()` "Will return null if Bluetooth is
+  turned off or if Bluetooth LE Advertising is not supported on this device" — so null is ambiguous.
+  The same page says: "Use `isMultipleAdvertisementSupported()` to check whether LE Advertising is
+  supported on this device before calling this method" [S2]. So: read
+  `isMultipleAdvertisementSupported()` while the adapter is `STATE_ON`; false → `BleNotSupported`
+  for all advertising; true but advertiser null → adapter is off (`BlePoweredOff`).
 - Permission: `BLUETOOTH_ADVERTISE` "always enforced" (31+); `BLUETOOTH_ADMIN` ≤ 30 [S8].
   Custom own-address type or directed advertising needs `BLUETOOTH_PRIVILEGED` [S8].
 - **Max number of advertising sets: UNCONFIRMED.** No public API returns it [S2]. `TOO_MANY_ADVERTISERS`
@@ -464,8 +512,9 @@ Documented rules:
 - **Extended vs legacy check:** extended / periodic / Coded need `isLeExtendedAdvertisingSupported`,
   `isLePeriodicAdvertisingSupported`, `isLeCodedPhySupported`, `isLe2MPhySupported` (26) [S2]; on
   API < 26 only legacy `startAdvertising` exists.
-- **Multiple sets on API 21–25:** `isMultipleAdvertisementSupported()` (21) [S2]. **UNCONFIRMED:**
-  whether multiple concurrent legacy advertisers work through `startAdvertising` on such devices.
+- **Multiple advertisers on API 21–25:** despite its name, `isMultipleAdvertisementSupported()` (21)
+  is the documented "is LE advertising supported" check [S2]. **UNCONFIRMED:** how many concurrent
+  `startAdvertising` advertisers a device allows (the only signal is `TOO_MANY_ADVERTISERS` [S50]).
 
 ### 4.3 L2CAP publishing
 
@@ -480,6 +529,9 @@ by the application" [S2][S25]. App-chosen PSMs are **not** possible with these A
 
 ## 5. Threading and object-lifetime rules (affect the bridge design)
 
+The facts carry sources; the "→" consequences and "must marshal" / "dedicated threads" rules are
+*(design inference)*.
+
 - All GATT, scan and advertise results are asynchronous callbacks [S4][S3][S8]. Pre-37 `connectGatt`
   without a `Handler` delivers on a binder thread (**UNCONFIRMED**: not stated on the page); with
   the 26+ `Handler` overload or the 37 `Executor` overload we pick the thread [S5]. The Kotlin layer
@@ -487,7 +539,8 @@ by the application" [S2][S25]. App-chosen PSMs are **not** possible with these A
 - `stopScan`, `stopAdvertising`, `stopAdvertisingSet` require the **same callback instance** used to
   start [S3][S8] → keep a map id → callback.
 - `BluetoothGatt.close()` must be called for every `connectGatt` [S4][S37].
-- L2CAP `connect()`/`accept()`/stream I/O are blocking → dedicated threads per channel.
+- L2CAP `connect()`/`accept()`/stream I/O are blocking Java socket calls *(design inference from the
+  `BluetoothSocket` / `BluetoothServerSocket` API shape [S24][S25])* → dedicated threads per channel.
 
 ---
 
@@ -504,7 +557,7 @@ by the application" [S2][S25]. App-chosen PSMs are **not** possible with these A
 | `ERROR_GATT_WRITE_REQUEST_BUSY` (201), boolean `false` from a GATT call | `BleBusy` (retryable) [S21][S4] |
 | `GATT_INSUFFICIENT_AUTHENTICATION/ENCRYPTION/AUTHORIZATION` | `BleGattError` with `kind: security` [S4] |
 | `GATT_CONNECTION_TIMEOUT` (147) / our timer | `BleTimeout` [S4] |
-| Disconnect while an op is pending | `BleDisconnected(status)` |
+| Disconnect while an op is pending | `BleDisconnected(status)` *(design inference: our queue fails pending ops on `onConnectionStateChange` → disconnected [S6])* |
 | Any other status (incl. 133, 257) | `BleGattError(status: raw int)` [S4] |
 
 ---
@@ -533,7 +586,7 @@ by the application" [S2][S25]. App-chosen PSMs are **not** possible with these A
 | `accessoryPairingUi` | `hasSystemFeature(FEATURE_COMPANION_DEVICE_SETUP)` (26+) | [S13][S14] |
 | `devicePresenceObservation` | `SDK_INT >= 31` | [S14] |
 | `gattServer` | true (18+) | [S30] |
-| `advertising` | `getBluetoothLeAdvertiser() != null` | [S2] |
+| `advertising` | `isMultipleAdvertisementSupported()`, read while the adapter is on (not `getBluetoothLeAdvertiser() != null`, which is also null when off) | [S2] |
 | `extendedAdvertising`, `periodicAdvertising` | `SDK_INT >= 26 &&` `isLeExtendedAdvertisingSupported()` / `isLePeriodicAdvertisingSupported()` | [S2] |
 | `maxAdvertisingDataLength` | 31 legacy, else `getLeMaximumAdvertisingDataLength()` | [S8][S2] |
 | `maxAdvertisingSets` | unknown (null) | — |
@@ -562,12 +615,42 @@ by the application" [S2][S25]. App-chosen PSMs are **not** possible with these A
 | Background + state restoration | ✅ | ⚠️ | No restoration API; FGS / CDM presence / PendingIntent instead |
 | Accessory pairing UI | ✅ | ✅ 26+ | |
 | Peripheral: GATT server | ✅ | ✅ | |
-| Peripheral: advertising | ✅ | ✅ | Hardware may lack advertising (advertiser null) |
+| Peripheral: advertising | ✅ | ✅ | Hardware may lack advertising: `isMultipleAdvertisementSupported()` false [S2] |
 | Extended / periodic advertising, sets | ✅ | ⚠️ | 26+ and hardware-dependent; max set count unknown |
 
 ---
 
-## 9. Must throw `BleNotSupported` on Android
+## 9. Matrix changes for G1
+
+Proposed changes to the **Android column** of PLAN.md §2's platform matrix, for the maintainer to
+approve at G1. PLAN.md is not edited here. Assumes minSdk 24 (T-008); any gate at or below the final
+minSdk disappears.
+
+**Proposed legend split.** Today ⚠️ mixes two different things. Proposal:
+
+- **⚠️ API n+** — *API-gated*: works fully from API level n; below it the call throws
+  `BleNotSupported` and `capabilities` says false.
+- **⚠️ differs** — *behaviour differs*: available, but the platform changes the semantics (the API
+  call works, the result is not what other platforms give).
+
+| Matrix row | Draft | Proposed | Why |
+|---|---|---|---|
+| Extended-advertising scan | ✅ | ⚠️ API 26+ | `ScanSettings.setLegacy(false)` / `setPhy` added in 26 [S11b] |
+| Background scan | ✅ | ⚠️ API 26+ / differs | `PendingIntent` scan 26+ [S3]; unfiltered scans pause at screen-off, low-power forced in background [S3][S7]; cold start with no engine [S29] |
+| MTU request | ✅ | ⚠️ differs (API 34+) | 34+ requests 517 once and ignores later requests [S16] |
+| Bonding / pairing | ✅ | ⚠️ differs | Bond creation only; pairing UI is OS-driven, PIN/confirm privileged [S5]; remove bond only API 36+ with CDM [S14] |
+| L2CAP channels | ✅ | ⚠️ API 29+ | `createL2capChannel` / `listenUsingL2capChannel` added in 29 [S5][S2]; dynamic PSM only |
+| Background + state restoration | ✅ | ⚠️ differs | No restoration API; FGS `connectedDevice`, CDM presence (31+), PendingIntent scan instead [S29] |
+| Accessory pairing UI | ✅ | ⚠️ API 26+ | `CompanionDeviceManager.associate` added in 26 [S14] (no-op change if minSdk ≥ 26) |
+| Extended / periodic advertising, sets | ✅ | ⚠️ API 26+ / hardware | `startAdvertisingSet` 26+ [S8]; needs `isLeExtendedAdvertisingSupported` / `isLePeriodicAdvertisingSupported` true [S2]; max set count unknown |
+| Peripheral: advertising | ✅ | ✅ (hardware) | Some devices cannot advertise: `isMultipleAdvertisementSupported()` false [S2] |
+| Connection priority, PHY | ✅ | ✅ priority / ⚠️ API 26+ PHY | PHY APIs added in 26 and hardware-dependent [S4][S2] |
+
+All other Android rows stay ✅ (see §8).
+
+---
+
+## 10. Must throw `BleNotSupported` on Android
 
 - Enable/disable adapter on API ≥ 33 [S2].
 - Programmatic PIN / passkey confirmation (privileged) [S5].
@@ -585,7 +668,7 @@ by the application" [S2][S25]. App-chosen PSMs are **not** possible with these A
 
 ---
 
-## 10. Claims not confirmed from an official page
+## 11. Claims not confirmed from an official page
 
 1. Scan throttle numbers (e.g. 5 starts / 30 s) and silent failure before API 33. Only the existence
    of `SCAN_FAILED_SCANNING_TOO_FREQUENTLY` (33) is documented [S9].
@@ -598,17 +681,23 @@ by the application" [S2][S25]. App-chosen PSMs are **not** possible with these A
 6. Automatic long read (Read Blob) / long write (Prepare/Execute) by the stack.
 7. Reliable write with the API 33 `writeCharacteristic(c, value, type)` overload.
 8. `requestMtu` behaviour for values < 23 or > 517 (below API 34).
-9. Direct-connect OS timeout (~30 s) and `autoConnect=true` timing.
+9. Timing numbers only: the OS-side direct-connect timeout (~30 s often cited) and `autoConnect=true`
+   latency. The modes themselves and the ≤ 28 connect queue are documented [S29]. Matters for Q6:
+   time in the OS connect queue eats our connect timeout.
 10. Maximum simultaneous LE connections and maximum advertising sets per device.
 11. Whether `BluetoothGattConnectionSettings` (37) adds a connect timeout (page not read).
 12. Which thread pre-37 GATT callbacks run on without a `Handler`.
 13. Automatic pairing when a characteristic needs encryption.
 14. Whether the stack persists CCCD subscriptions for bonded clients (server side).
-15. Whether `isLe*Supported` values are valid while the adapter is off.
+15. Whether `isLe*Supported` / `isMultipleAdvertisementSupported` values are valid while the adapter
+    is off (we read them only in `STATE_ON` to be safe).
 16. Hardware support check for receiving extended advertising (scan side).
-17. Concurrent legacy advertisers on API 21–25 with `isMultipleAdvertisementSupported`.
-18. Runtime check for minor SDK levels (36.1, 37.2) — likely `Build.VERSION.SDK_INT_FULL`.
-19. Which API level "Android D" in `requestConnectionPriority` refers to (likely 37).
+17. How many concurrent `startAdvertising` advertisers a device allows (API 21–25 and later);
+    `isMultipleAdvertisementSupported()` is documented only as the "LE advertising supported" check [S2].
+18. ~~Runtime check for minor SDK levels~~ — **resolved:** `Build.VERSION.SDK_INT_FULL`, added in API 36 [S53].
+19. The CDM restriction on `requestConnectionPriority` applies to apps targeting a future release
+    ("Android D"; level not yet assigned — 36 = `BAKLAVA`, 37 = `CINNAMON_BUN` [S55]). Re-check when
+    that level ships.
 20. `SecurityException` on FGS start when `connectedDevice` prerequisites are missing (stated only
     generally on the restrictions page).
 21. Minimum SDK 24 — assumption pending the baseline ADR (T-008).
@@ -616,65 +705,16 @@ by the application" [S2][S25]. App-chosen PSMs are **not** possible with these A
     reference says `ScanResult` for LE.
 23. Core-spec section numbers for ATT_MTU default 23 / max attribute length 512 were not re-read for
     this study [S38].
+24. `PendingIntent` mutability for `startScan(…, PendingIntent)`: the system adds the result extras to
+    the Intent, which suggests `FLAG_MUTABLE` is required (and must be explicit when targeting 31+).
+    No official BLE page states which flag to use [S3]. Test on 31+.
+25. Grant behaviour for an app targeting ≤ 30 on a 31+ device (legacy permissions vs "Nearby
+    devices"); the reference only states the required permission per target [S3].
+26. That `tools:remove="android:usesPermissionFlags"` / `"android:maxSdkVersion"` on `<uses-permission>`
+    works as the generic attribute-marker docs describe [S54]. Verify on a build.
 
 ---
 
-## 11. Sources
-
-Reference pages were read on 2026-12-10. API levels come from the `data-version-added` attributes in
-each page's HTML.
-
-- [S2] https://developer.android.com/reference/android/bluetooth/BluetoothAdapter
-- [S3] https://developer.android.com/reference/android/bluetooth/le/BluetoothLeScanner
-- [S4] https://developer.android.com/reference/android/bluetooth/BluetoothGatt
-- [S5] https://developer.android.com/reference/android/bluetooth/BluetoothDevice
-- [S6] https://developer.android.com/reference/android/bluetooth/BluetoothGattCallback
-- [S7] https://developer.android.com/reference/android/bluetooth/le/ScanSettings
-- [S8] https://developer.android.com/reference/android/bluetooth/le/BluetoothLeAdvertiser
-- [S9] https://developer.android.com/reference/android/bluetooth/le/ScanCallback
-- [S10] https://developer.android.com/reference/android/bluetooth/BluetoothGattServer
-- [S11] https://developer.android.com/reference/android/bluetooth/le/AdvertisingSetParameters.Builder
-- [S11b] https://developer.android.com/reference/android/bluetooth/le/ScanSettings.Builder
-- [S12] https://developer.android.com/reference/android/companion/AssociationRequest.Builder
-- [S13] https://developer.android.com/develop/connectivity/bluetooth/companion-device-pairing
-- [S14] https://developer.android.com/reference/android/companion/CompanionDeviceManager
-- [S15] https://developer.android.com/reference/android/companion/CompanionDeviceService
-- [S16] https://developer.android.com/about/versions/14/behavior-changes-all#mtu-set-to-517
-- [S17] https://developer.android.com/reference/android/bluetooth/le/AdvertisingSet
-- [S18] https://developer.android.com/develop/background-work/services/fgs/service-types
-- [S19] https://developer.android.com/develop/connectivity/bluetooth/bt-permissions
-- [S20] https://developer.android.com/reference/android/Manifest.permission
-- [S21] https://developer.android.com/reference/android/bluetooth/BluetoothStatusCodes
-- [S22] https://developer.android.com/about/versions/15/behavior-changes-15
-- [S23] https://developer.android.com/about/versions/12/features/bluetooth-permissions
-- [S24] https://developer.android.com/reference/android/bluetooth/BluetoothSocket
-- [S25] https://developer.android.com/reference/android/bluetooth/BluetoothServerSocket
-- [S26] https://developer.android.com/about/versions/16/behavior-changes-16
-- [S27] https://source.android.com/docs/core/connect/bluetooth/ble
-- [S28] https://developer.android.com/develop/ui/views/notifications/notification-permission
-- [S29] https://developer.android.com/develop/connectivity/bluetooth/ble/background
-- [S30] https://developer.android.com/reference/android/bluetooth/BluetoothManager
-- [S32] https://developer.android.com/reference/android/bluetooth/le/ScanFilter.Builder
-- [S33] https://developer.android.com/reference/android/bluetooth/le/ScanResult
-- [S34] https://developer.android.com/about/versions/nougat/android-7.0-changes
-- [S35] https://developer.android.com/about/versions/nougat/android-7.0
-- [S36] https://developer.android.com/develop/connectivity/bluetooth/ble/find-ble-devices
-- [S37] https://developer.android.com/develop/connectivity/bluetooth/ble/connect-gatt-server
-- [S38] Bluetooth Core Specification, Vol 3 Part F (ATT) — https://www.bluetooth.com/specifications/specs/core-specification/ (section numbers not re-read)
-- [S39] https://developer.android.com/reference/android/bluetooth/BluetoothGattService
-- [S40] https://developer.android.com/reference/android/bluetooth/BluetoothGattCharacteristic
-- [S41] https://developer.android.com/develop/connectivity/bluetooth/ble/transfer-ble-data
-- [S42] Bluetooth SIG Assigned Numbers — https://www.bluetooth.com/specifications/assigned-numbers/ (CCCD 0x2902; not re-read for this study)
-- [S43] https://developer.android.com/reference/android/content/pm/ServiceInfo
-- [S44] https://developer.android.com/develop/background-work/services/fgs/restrictions-bg-start
-- [S45] https://developer.android.com/reference/android/companion/BluetoothLeDeviceFilter.Builder
-- [S46] https://developer.android.com/reference/android/companion/CompanionDeviceManager.Callback
-- [S47] https://developer.android.com/reference/android/companion/AssociationInfo
-- [S48] https://developer.android.com/reference/android/bluetooth/BluetoothGattServerCallback
-- [S49] https://developer.android.com/reference/android/bluetooth/le/AdvertiseData.Builder
-- [S50] https://developer.android.com/reference/android/bluetooth/le/AdvertiseCallback
-- [S51] https://developer.android.com/reference/android/bluetooth/le/AdvertisingSetParameters
-- [S52] https://developer.android.com/reference/android/bluetooth/le/PeriodicAdvertisingParameters.Builder
 ## 12. Summary table
 
 | Feature | Android API | Min API | Permission (31+ / ≤30) | Notes |
@@ -755,3 +795,65 @@ each page's HTML.
   the app query `getMyAssociations()`?
 - **Q14 Target SDK.** API 37 deprecates the `Context`-based `connectGatt`. When the plugin compiles
   against 37, do we switch to `BluetoothGattConnectionSettings` on 37+ (needs a study of that class)?
+
+---
+
+## 14. Sources
+
+Reference pages were read on 2026-12-10. API levels come from the `data-version-added` attributes in
+each page's HTML.
+
+- [S2] https://developer.android.com/reference/android/bluetooth/BluetoothAdapter
+- [S3] https://developer.android.com/reference/android/bluetooth/le/BluetoothLeScanner
+- [S4] https://developer.android.com/reference/android/bluetooth/BluetoothGatt
+- [S5] https://developer.android.com/reference/android/bluetooth/BluetoothDevice
+- [S6] https://developer.android.com/reference/android/bluetooth/BluetoothGattCallback
+- [S7] https://developer.android.com/reference/android/bluetooth/le/ScanSettings
+- [S8] https://developer.android.com/reference/android/bluetooth/le/BluetoothLeAdvertiser
+- [S9] https://developer.android.com/reference/android/bluetooth/le/ScanCallback
+- [S10] https://developer.android.com/reference/android/bluetooth/BluetoothGattServer
+- [S11] https://developer.android.com/reference/android/bluetooth/le/AdvertisingSetParameters.Builder
+- [S11b] https://developer.android.com/reference/android/bluetooth/le/ScanSettings.Builder
+- [S12] https://developer.android.com/reference/android/companion/AssociationRequest.Builder
+- [S13] https://developer.android.com/develop/connectivity/bluetooth/companion-device-pairing
+- [S14] https://developer.android.com/reference/android/companion/CompanionDeviceManager
+- [S15] https://developer.android.com/reference/android/companion/CompanionDeviceService
+- [S16] https://developer.android.com/about/versions/14/behavior-changes-all#mtu-set-to-517
+- [S17] https://developer.android.com/reference/android/bluetooth/le/AdvertisingSet
+- [S18] https://developer.android.com/develop/background-work/services/fgs/service-types
+- [S19] https://developer.android.com/develop/connectivity/bluetooth/bt-permissions
+- [S20] https://developer.android.com/reference/android/Manifest.permission
+- [S21] https://developer.android.com/reference/android/bluetooth/BluetoothStatusCodes
+- [S22] https://developer.android.com/about/versions/15/behavior-changes-15
+- [S23] https://developer.android.com/about/versions/12/features/bluetooth-permissions
+- [S24] https://developer.android.com/reference/android/bluetooth/BluetoothSocket
+- [S25] https://developer.android.com/reference/android/bluetooth/BluetoothServerSocket
+- [S26] https://developer.android.com/about/versions/16/behavior-changes-16
+- [S27] https://source.android.com/docs/core/connect/bluetooth/ble
+- [S28] https://developer.android.com/develop/ui/views/notifications/notification-permission
+- [S29] https://developer.android.com/develop/connectivity/bluetooth/ble/background
+- [S30] https://developer.android.com/reference/android/bluetooth/BluetoothManager
+- [S32] https://developer.android.com/reference/android/bluetooth/le/ScanFilter.Builder
+- [S33] https://developer.android.com/reference/android/bluetooth/le/ScanResult
+- [S34] https://developer.android.com/about/versions/nougat/android-7.0-changes
+- [S35] https://developer.android.com/about/versions/nougat/android-7.0
+- [S36] https://developer.android.com/develop/connectivity/bluetooth/ble/find-ble-devices
+- [S37] https://developer.android.com/develop/connectivity/bluetooth/ble/connect-gatt-server
+- [S38] Bluetooth Core Specification, Vol 3 Part F (ATT) — https://www.bluetooth.com/specifications/specs/core-specification/ (section numbers not re-read)
+- [S39] https://developer.android.com/reference/android/bluetooth/BluetoothGattService
+- [S40] https://developer.android.com/reference/android/bluetooth/BluetoothGattCharacteristic
+- [S41] https://developer.android.com/develop/connectivity/bluetooth/ble/transfer-ble-data
+- [S42] Bluetooth SIG Assigned Numbers — https://www.bluetooth.com/specifications/assigned-numbers/ (CCCD 0x2902; not re-read for this study)
+- [S43] https://developer.android.com/reference/android/content/pm/ServiceInfo
+- [S44] https://developer.android.com/develop/background-work/services/fgs/restrictions-bg-start
+- [S45] https://developer.android.com/reference/android/companion/BluetoothLeDeviceFilter.Builder
+- [S46] https://developer.android.com/reference/android/companion/CompanionDeviceManager.Callback
+- [S47] https://developer.android.com/reference/android/companion/AssociationInfo
+- [S48] https://developer.android.com/reference/android/bluetooth/BluetoothGattServerCallback
+- [S49] https://developer.android.com/reference/android/bluetooth/le/AdvertiseData.Builder
+- [S50] https://developer.android.com/reference/android/bluetooth/le/AdvertiseCallback
+- [S51] https://developer.android.com/reference/android/bluetooth/le/AdvertisingSetParameters
+- [S52] https://developer.android.com/reference/android/bluetooth/le/PeriodicAdvertisingParameters.Builder
+- [S53] https://developer.android.com/reference/android/os/Build.VERSION (`SDK_INT_FULL`, added in API 36)
+- [S54] https://developer.android.com/build/manage-manifests (merge rule markers `tools:remove`, `tools:replace`, `tools:node`)
+- [S55] https://developer.android.com/reference/android/os/Build.VERSION_CODES (`BAKLAVA` = 36, `CINNAMON_BUN` = 37)
