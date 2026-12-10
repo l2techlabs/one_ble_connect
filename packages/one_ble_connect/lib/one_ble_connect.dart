@@ -7,3 +7,4 @@ export 'src/model/capabilities.dart' show BleCapabilities;
 export 'src/model/enums.dart';
 export 'src/model/errors.dart' hide gattStatusFromCode;
 export 'src/model/identifiers.dart';
+export 'src/model/log_record.dart' show BleLogRecord;

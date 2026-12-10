@@ -51,6 +51,7 @@
 |---|---|---|
 | T-201a | Platform interface + Pigeon (central) | done (#14) |
 | T-202 | Models, errors, mapping | in review (#16) |
+| T-203 | Clock, timers, logging | in review (#17) |
 
 ## Blocked / needed from the maintainer
 
