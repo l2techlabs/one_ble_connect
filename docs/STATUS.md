@@ -53,6 +53,7 @@
 | T-201a | Platform interface + Pigeon (central) | done (#14) |
 | T-202 | Models, errors, mapping | done (#16) |
 | T-203 | Clock, timers, logging | in review (#17) |
+| T-215a | Testing: central fake (FakeBle, VirtualPeripheral, profiles) | in review (branch t-215a-central-fake; OBC-CONF UUIDs/encoding provisional, needs maintainer) |
 
 ## Blocked / needed from the maintainer
 
