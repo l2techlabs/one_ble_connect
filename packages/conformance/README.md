@@ -1,3 +1,55 @@
 # conformance
 
 Internal. Shared behaviour scenarios run against the fake backend and every real platform implementation. Never published.
+
+The scenario list and the rules each one checks: [`docs/spec/conformance.md`](../../docs/spec/conformance.md).
+
+## Running
+
+`tool/verify` runs the suite on F (fake backend, fake time) with `flutter test` in this package.
+
+```sh
+cd packages/conformance
+flutter test                              # runner self-tests + every scenario on F
+flutter test --plain-name 'F logs.'       # one id or id prefix
+```
+
+In code: `runConformance(target, select: 'logs')` runs the registered scenarios for that target whose
+id is `logs` or starts with `logs.`, and returns a report with pass / fail / skip per scenario.
+Targets implement `ConformanceTarget`: F lives in `test/f_target.dart`; E and P arrive with
+T-303 / T-304.
+
+## What the harness checks around every scenario
+
+- **errors.noLeak** — an error that escapes the scenario (thrown out of it, or unhandled in its zone)
+  fails it. A non-`BleException` is reported as `errors.noLeak`; only a scenario declared with
+  `allowsStateError: true` (`scan.secondListen`) is exempt for `StateError`. Errors a scenario
+  catches itself, it asserts itself (`expect(..., throwsA(isA<BleTimeout>()))`).
+- **harness.cleanup** — on F: no peripheral still connected and no pending timer after the body
+  (a running scan reports on a timer). Public `isScanning`, open sessions and advertising join
+  when the core has them.
+- **⚑ capability gate** — a scenario with `capabilities: [...]` runs when the target's recorded
+  expectation is `true`, is skipped when it is `false`, and fails when the device reports a
+  different value or no expectation is recorded. On F the record is the fake's profile.
+- A body that never completes fails (F: nothing left that could finish it, or one day of fake time).
+
+## Adding a scenario
+
+1. Add one file under `lib/src/scenarios/`, e.g. `scan_single.dart`:
+
+   ```dart
+   final Scenario scanSingle = Scenario(
+     id: 'scan.single',                    // exactly the conformance.md id
+     rules: const ['B-SC-1'],
+     targets: const {TargetKind.f, TargetKind.e, TargetKind.p},
+     run: (ctx) async {
+       // Drive the public API; assert with expect; leave nothing running.
+       // ctx.fake is the installed FakeBle (F only) with the OBC-CONF peer already added.
+     },
+   );
+   ```
+
+2. Register it: one line in `lib/src/scenarios.dart`.
+
+That is all: `test/conformance_test.dart` runs every registered scenario on F and checks the id is
+a row of conformance.md. Use `Future.delayed` for waits; on F it runs on fake time.
