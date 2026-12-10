@@ -1,10 +1,9 @@
 /// Conformance scenarios shared by the fake backend and real platforms (docs/spec/conformance.md).
 ///
-/// The runner and the first scenario arrive in T-216a; feature tasks add their scenarios.
+/// `runConformance` runs the registered `scenarios` against a `ConformanceTarget` and checks the
+/// harness assertions around each one. See README.md for adding a scenario.
 library;
 
-/// A named behaviour check; `run` executes it against the backend under test.
-typedef Scenario = ({String id, Future<void> Function() run});
-
-/// Every registered scenario.
-final List<Scenario> scenarios = <Scenario>[];
+export 'src/runner.dart';
+export 'src/scenario.dart';
+export 'src/scenarios.dart';

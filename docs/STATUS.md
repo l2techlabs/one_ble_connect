@@ -54,6 +54,7 @@
 | T-202 | Models, errors, mapping | done (#16) |
 | T-203 | Clock, timers, logging | in review (#17) |
 | T-215a | Testing: central fake (FakeBle, VirtualPeripheral, profiles) | in review (branch t-215a-central-fake; OBC-CONF layout in docs/spec/obc-conf.md) |
+| T-216a | Conformance runner + `logs.level` [F] | in review (branch t-216a-conformance-runner; T-204a must switch `logs.level` to the public API) |
 
 ## Blocked / needed from the maintainer
 

@@ -11,7 +11,12 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
-
-dev_dependencies:
+  # Scenarios assert with `expect`; the runner reports a TestFailure as a failed check.
   flutter_test:
     sdk: flutter
+  one_ble_connect: 1.0.0-alpha.0
+  one_ble_connect_platform_interface: 1.0.0-alpha.0
+  one_ble_connect_testing: 1.0.0-alpha.0
+
+dev_dependencies:
+  fake_async: ^1.3.0
