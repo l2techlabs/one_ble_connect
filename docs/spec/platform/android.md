@@ -701,7 +701,7 @@ All other Android rows stay ✅ (see §8).
 16. Hardware support check for receiving extended advertising (scan side).
 17. How many concurrent `startAdvertising` advertisers a device allows (API 21–25 and later);
     `isMultipleAdvertisementSupported()` is documented only as the "LE advertising supported" check [S2].
-18. ~~Runtime check for minor SDK levels~~ — **resolved:** `Build.VERSION.SDK_INT_FULL`, added in API 36 [S53].
+18. ~~Runtime check for minor SDK levels~~ — **partly resolved:** `Build.VERSION.SDK_INT_FULL` exists [S53]; the API level that added it (36, per the reference HTML attributes) is not stated in the page text — UNCONFIRMED.
 19. The CDM restriction on `requestConnectionPriority` applies to apps targeting a future release
     ("Android D"; level not yet assigned — 36 = `BAKLAVA`, 37 = `CINNAMON_BUN` [S55]). Re-check when
     that level ships.
@@ -861,6 +861,6 @@ each page's HTML.
 - [S50] https://developer.android.com/reference/android/bluetooth/le/AdvertiseCallback
 - [S51] https://developer.android.com/reference/android/bluetooth/le/AdvertisingSetParameters
 - [S52] https://developer.android.com/reference/android/bluetooth/le/PeriodicAdvertisingParameters.Builder
-- [S53] https://developer.android.com/reference/android/os/Build.VERSION (`SDK_INT_FULL`, added in API 36)
+- [S53] https://developer.android.com/reference/android/os/Build.VERSION (`SDK_INT_FULL`)
 - [S54] https://developer.android.com/build/manage-manifests (merge rule markers `tools:remove`, `tools:replace`, `tools:node`)
 - [S55] https://developer.android.com/reference/android/os/Build.VERSION_CODES (`BAKLAVA` = 36, `CINNAMON_BUN` = 37)
