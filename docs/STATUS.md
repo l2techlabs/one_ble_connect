@@ -22,10 +22,10 @@ Phase 1 (specs) has started in parallel: capability studies #7 (Android) and #8 
 
 | Task | Title | Status | Evidence |
 |---|---|---|---|
-| T-001 | Repo bootstrap | in progress | Names free; repo created; main pushed 2026-12-10. Branch protection pending (after CI merges). |
-| T-002 | Workspace skeleton + tool/verify | done | `tool/verify --skip-ios` green 2026-12-10; iOS build not run locally (no iOS platform in Xcode). |
-| T-003 | CI | merged into #1; branch protection pending | Green on ubuntu + macos-15 incl. iOS no-codesign build (48429790893, 48431806579). |
-| T-004 | Test-bench Python env | in review (#3) | `tool/bench-setup` → bumble 0.0.236 on Python 3.13.18. |
+| T-001 | Repo bootstrap | done | Names free; repo created; main protected (requires both verify checks) 2026-12-10. |
+| T-002 | Workspace skeleton + tool/verify | merged (#1) | `tool/verify --skip-ios` green 2026-12-10; iOS build not run locally (no iOS platform in Xcode). |
+| T-003 | CI | merged (#2 via #1) | Green on ubuntu + macos-15 incl. iOS no-codesign build (48429790893, 48431806579). |
+| T-004 | Test-bench Python env | merged (#3); review fixes in #9 | `tool/bench-setup` → bumble 0.0.236 on Python 3.13.18. |
 | T-005 | Spike a: native round trip | in review (#6) | Android emulator 4/4 pass; iOS simulator run in CI (spike-a) pending. |
 | T-006 | Spike b: Bumble ↔ emulator | in review (#4) | Local pass and CI pass on a GitHub-hosted emulator (read 0b1e5a1e via netsim). |
 | T-007 | Spike c: Bumble dongle ↔ phone | blocked | No USB Bluetooth dongle connected. |
