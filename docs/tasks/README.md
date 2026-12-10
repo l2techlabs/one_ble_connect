@@ -72,7 +72,7 @@ Conventions
 | [T-413](T-413.md) | 4 | iOS | SwiftPM + CocoaPods packaging check, privacy manifest | T-400b |
 | [T-414](T-414.md) | 4 | Example | Scanner and device explorer against real devices | T-409, T-410, T-220b |
 | [T-415](T-415.md) | 4 | Release | Publish pipeline: dry-run, tag-triggered workflow (first publish manual) | T-413, T-414 |
-| [T-416](T-416.md) | 4 | Release | Gate G2: `1.0.0-alpha.1` | T-400a, T-400b, T-400c, T-401, T-402, T-403, T-404, T-405, T-406, T-407a, T-407b, T-408a, T-408b, T-409, T-410, T-411, T-412, T-413, T-414, T-415, T-216b, T-219, T-220c, T-221, T-304, T-400c |
+| [T-416](T-416.md) | 4 | Release | Gate G2: `1.0.0-alpha.1` | T-400a, T-400b, T-400c, T-401, T-402, T-403, T-404, T-405, T-406, T-407a, T-407b, T-408a, T-408b, T-409, T-410, T-411, T-412, T-413, T-414, T-415, T-216b, T-219, T-220c, T-221, T-304 |
 | [T-501a](T-501a.md) | 5 | Android | System reconnect and services changed | T-411 |
 | [T-501b](T-501b.md) | 5 | Android | PHY, connection priority, extended-advertising scan | T-411 |
 | [T-501c](T-501c.md) | 5 | Android | Reliable write | T-411 |
