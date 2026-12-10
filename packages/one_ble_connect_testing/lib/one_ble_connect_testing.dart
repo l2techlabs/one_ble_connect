@@ -1,6 +1,4 @@
 /// Test helpers for apps that use one_ble_connect.
 ///
-/// Phase 0 skeleton: the fake backend and virtual devices arrive in Phase 2.
+/// The fake backend and virtual devices arrive in T-215a / T-215b after their API is approved.
 library;
-
-export 'src/fake_platform.dart';

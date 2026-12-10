@@ -1,6 +1,6 @@
 # one_ble_connect — Public API specification
 
-Status: **draft v2 for G1** · Task: T-103 · Inputs: PLAN.md §2 and Appendix A, `platform/android.md` (T-101),
+Status: **approved at G1 (2026-12-10)** — changes now need an ADR and maintainer approval · Task: T-103 · Inputs: PLAN.md §2 and Appendix A, `platform/android.md` (T-101),
 `platform/ios.md` (T-102). Behaviour (ordering, timeouts, cancellation, disconnect) is in `behavior.md`.
 
 This is the contract for `package:one_ble_connect`. **G1 approves §0–§9 and §11–§13.** The helpers
@@ -667,7 +667,8 @@ AccessorySetupKit mode on iOS changes permissions and scanning (ios.md §5). **[
 final class BleBackground {
   static BleBackground get instance;
 
-  /// Android 26+ PendingIntent scan; iOS needs bluetooth-central and a service UUID in every filter.
+  /// Android 26+ PendingIntent scan; iOS needs bluetooth-central and a service UUID in every filter
+  /// (a filter without one → BleInvalidArgument).
   /// The callback runs in a background isolate, also on cold start. [D-13]
   Future<void> startScan({required List<ScanFilter> filters, required BackgroundScanCallback callback});
   Future<void> stopScan();
@@ -680,6 +681,7 @@ final class BleBackground {
   Stream<RestoredState> get restored;
 
   /// Android: optional connectedDevice foreground service that keeps sessions alive. [D-11]
+  /// iOS/macOS: both calls throw BleNotSupported.
   Future<void> startForegroundService(ForegroundServiceConfig config);
   Future<void> stopForegroundService();
 }
@@ -1262,7 +1264,7 @@ clearing the GATT cache (no public API), Bluetooth Classic transport.
 
 ---
 
-## 13. Decisions for the maintainer (G1)
+## 13. Decisions (approved at G1, 2026-12-10, as proposed)
 
 | # | Decision | Proposal |
 |---|---|---|

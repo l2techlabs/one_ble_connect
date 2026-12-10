@@ -4,21 +4,15 @@
 
 package com.l2techlabs.one_ble_connect
 
-import android.os.Build
 import io.flutter.embedding.engine.plugins.FlutterPlugin
 
-/** Android entry point of one_ble_connect. Phase 0 placeholder. */
+/**
+ * Android entry point of one_ble_connect. The bridge (BleApi.g.kt) is generated in T-201a; the
+ * native implementation is registered here from Phase 4 (T-401 on). Until then Dart calls fail
+ * with a channel error, which the core maps to a BleException.
+ */
 class OneBleConnectPlugin : FlutterPlugin {
-  override fun onAttachedToEngine(binding: FlutterPlugin.FlutterPluginBinding) {
-    OneBleConnectHostApi.setUp(binding.binaryMessenger, HostApiImpl { "Android ${Build.VERSION.RELEASE}" })
-  }
+  override fun onAttachedToEngine(binding: FlutterPlugin.FlutterPluginBinding) {}
 
-  override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
-    OneBleConnectHostApi.setUp(binding.binaryMessenger, null)
-  }
-}
-
-/** Host API implementation; the version source is injectable for unit tests. */
-internal class HostApiImpl(private val versionSource: () -> String) : OneBleConnectHostApi {
-  override fun hostPlatformVersion(): String = versionSource()
+  override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {}
 }

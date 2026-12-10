@@ -1,8 +1,8 @@
 # one_ble_connect — Master Plan
 
-> **Status:** Phase 0 in progress — names confirmed free, repo created (see docs/STATUS.md)
-> **Next action:** merge the Phase 0 PR stack; Phase 1 capability studies in review (see docs/STATUS.md)
-> **Last updated:** 2026-12-10 — §4 step 6: implement without real devices; emulator/simulator per PR, real phones batched before gates
+> **Status:** Phase 1 done — G1 approved 2026-12-10 (spec, D-1..D-24, conformance questions, clean-room methods). Phase 2 starting.
+> **Next action:** Phase 2 tasks in docs/tasks/README.md (T-201a first)
+> **Last updated:** 2026-12-10 — G1 approved; §2 matrix updated (D-15)
 
 A free, complete Bluetooth Low Energy (BLE) plugin for Flutter, with central and peripheral roles.
 Android and iOS come first. macOS, Web, Windows and Linux follow once mobile is stable.
@@ -112,29 +112,30 @@ New ideas during development go to a backlog. The `1.0.0` scope is frozen at the
 
 ### Platform matrix (draft — each cell is confirmed against official docs before that platform is built)
 
-Legend: ✅ supported · ⚠️ limited by the platform · ❌ impossible on the platform
+Legend: ✅ supported · ⚠️ API n+ works from Android API level n (below: `BleNotSupported`) · ⚠️ differs available, but the platform changes the behaviour · ⚠️ limited by the platform · ❌ impossible on the platform. Android and iOS columns confirmed in Phase 1 (`docs/spec/platform/*.md`); the others are still drafts.
 
 | Feature | Android | iOS | macOS | Web | Windows | Linux |
 |---|---|---|---|---|---|---|
 | **Ships in** | **1.0.0** | **1.0.0** | 1.1.0 | 1.2.0 | 1.3.0 | 1.4.0 |
-| Adapter state, permissions | ✅ | ✅ | ✅ | ⚠️ | ✅ | ✅ |
-| Scan with filters | ✅ | ✅ | ✅ | ⚠️ device picker | ✅ | ✅ |
-| Extended-advertising scan | ✅ | ⚠️ automatic | ⚠️ automatic | ❌ | ✅ | ⚠️ |
-| Background scan | ✅ | ⚠️ needs UUID filter | ⚠️ | ❌ | — | — |
+| Adapter state, permissions | ✅ (no toggle on 33+) | ✅ | ✅ | ⚠️ | ✅ | ✅ |
+| Scan with filters | ✅ | ⚠️ no address filter; non-UUID filters in Dart | ✅ | ⚠️ via device picker | ✅ | ✅ |
+| Extended-advertising scan | ⚠️ API 26+ | ⚠️ automatic | ⚠️ automatic | ❌ | ✅ | ⚠️ |
+| Background scan | ⚠️ API 26+ / differs | ⚠️ needs UUID filter | ⚠️ | ❌ | — | — |
 | Connect, multi-device, auto-reconnect | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Read, write, notify, indicate, descriptors | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | Reliable write | ✅ | ❌ | ❌ | ❌ | ✅ | ⚠️ |
-| MTU request | ✅ | ⚠️ read-only | ⚠️ read-only | ❌ | ⚠️ read-only | ⚠️ read-only |
+| MTU request | ⚠️ differs (34+: 517 once) | ⚠️ read-only | ⚠️ read-only | ❌ | ⚠️ read-only | ⚠️ read-only |
 | Connection RSSI | ✅ | ✅ | ✅ | ❌ | ❌ | ⚠️ |
-| Bonding / pairing | ✅ | ⚠️ OS-driven | ⚠️ OS-driven | ❌ | ✅ | ✅ |
-| Connection priority, PHY | ✅ | ❌ | ❌ | ❌ | ⚠️ | ⚠️ |
-| Bonded / system devices | ✅ | ✅ | ✅ | ⚠️ | ✅ | ✅ |
-| L2CAP channels | ✅ | ✅ | ✅ | ❌ | ❌ | ⚠️ |
-| Background + state restoration | ✅ | ✅ | — | ❌ | — | — |
-| Accessory pairing UI | ✅ | ✅ iOS 18+ | ❌ | ❌ | ❌ | ❌ |
+| Bonding / pairing | ⚠️ differs (OS pairing UI; remove bond 36+ with CDM) | ⚠️ OS-driven | ⚠️ OS-driven | ❌ | ✅ | ✅ |
+| Connection priority, PHY | ✅ priority / ⚠️ API 26+ PHY | ❌ (central; peripheral latency hint only, post-1.0) | ❌ | ❌ | ⚠️ | ⚠️ |
+| Bonded / system devices | ✅ | ⚠️ system-connected + known only | ✅ | ⚠️ | ✅ | ✅ |
+| L2CAP channels | ⚠️ API 29+ | ✅ | ✅ | ❌ | ❌ | ⚠️ |
+| Background + state restoration | ⚠️ differs (foreground service, no OS restoration) | ✅ | — | ❌ | — | — |
+| Accessory pairing UI | ⚠️ API 26+ | ✅ iOS 18+ | ❌ | ❌ | ❌ | ❌ |
 | Peripheral: GATT server | ✅ | ✅ | ✅ | ❌ | ✅ | ✅ |
-| Peripheral: advertising | ✅ | ⚠️ name + UUIDs | ⚠️ name + UUIDs | ❌ | ✅ | ✅ |
-| Extended / periodic advertising, sets | ✅ | ❌ | ❌ | ❌ | ⚠️ | ⚠️ |
+| Peripheral: advertising | ✅ (hardware-dependent) | ⚠️ name + UUIDs | ⚠️ name + UUIDs | ❌ | ✅ | ✅ |
+| Peripheral: connection events | ✅ | ❌ | — | — | — | — |
+| Extended / periodic advertising, sets | ⚠️ API 26+ / hardware | ❌ | ❌ | ❌ | ⚠️ | ⚠️ |
 
 "Fully implemented" for a ❌ or ⚠️ cell means: the call throws a typed `BleNotSupported`, the limit is documented, and `capabilities` reports it at runtime. No silent no-ops.
 
@@ -293,7 +294,7 @@ Each Stage 2 platform joins the same layers when it is built.
 5. List the conformance scenarios. Fill in `STATUS.md`.
 6. Break Phases 2–9 into task files.
 
-**Done when:** you approve the spec (gate G1). The `1.0.0` scope is frozen.
+**Done when:** you approve the spec (gate G1). The `1.0.0` scope is frozen. — **G1 approved 2026-12-10.**
 
 ### Phase 2 — Pure-Dart core (no hardware needed)
 1. Platform interface and Pigeon schemas.
