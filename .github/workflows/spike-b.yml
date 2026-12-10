@@ -4,7 +4,7 @@ name: spike-b
 on:
   workflow_dispatch:
   pull_request:
-    paths: ['spikes/b_bumble_emulator/**', '.github/workflows/spike-b.yml', 'test_bench/**']
+    paths: ['spikes/b_bumble_emulator/**', '.github/workflows/spike-b.yml', 'test_bench/**', 'tool/bench-setup']
 
 permissions:
   contents: read
