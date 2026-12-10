@@ -3,20 +3,20 @@
 > Read first, update last. Updated after **every merged task**.
 
 **Stage:** 1 (Android + iOS) · **Phase:** 0 — Setup and spikes · **Last updated:** 2026-12-10
-**Next action:** merge #1 (T-002 → main) when its CI is green, then retarget #3, #5, #6, #7, #8 to main (#4 after #3) and merge each when CI + review are clean.
-Then set branch protection on `main` (require `verify (ubuntu-latest)`, `verify (macos-15)`).
-Phase 1 (specs) has started in parallel: capability studies #7 (Android) and #8 (iOS).
+**Next action:** merge the remaining Phase 0/1 PRs as CI + review turn clean (#9, #4, #5, #6, #7); then Phase 1: write `docs/spec/api.md` and `docs/spec/behavior.md`, list conformance scenarios, task files for Phases 2–9 → stop at G1.
+`main` is protected: both `verify` checks required (set 2026-12-10).
 
-| PR | Task | Base | Review | CI |
-|---|---|---|---|---|
-| #1 | T-002 skeleton | main | approved; doc follow-ups applied | running (48434711882) |
-| #2 | T-003 CI | — | approved | **merged** into #1's branch 2026-12-10 (green: 48431806579) |
-| #3 | T-004 bench Python | t-002 | approved after fixes (applied) | gets `CI` after retarget to main |
-| #4 | T-006 spike b | t-004 | fixes applied | spike-b green (48431971885, 48432001588) |
-| #5 | T-008 ADRs | t-002 | fixes applied | gets `CI` after retarget |
-| #6 | T-005 spike a | t-002 | fixes applied (iOS simulator job added) | spike-a running (48433036585) |
-| #7 | T-101 Android study | t-002 | changes requested → author fixing | docs only |
-| #8 | T-102 iOS study | t-002 | changes requested → author fixing | docs only |
+| PR | Task | State |
+|---|---|---|
+| #1 | T-002 skeleton | merged |
+| #2 | T-003 CI | merged (via #1) |
+| #3 | T-004 bench Python | merged; its review fixes land in #9 |
+| #4 | T-006 spike b | open → main; spike-b CI green (48438161400) |
+| #5 | T-008 ADRs | open → main |
+| #6 | T-005 spike a | open → main; Android emulator + iOS simulator green |
+| #7 | T-101 Android study | open → main; last review nits fixed |
+| #8 | T-102 iOS study | merged |
+| #9 | T-004 follow-up + STATUS | open → main |
 
 ## Phase 0 tasks
 
