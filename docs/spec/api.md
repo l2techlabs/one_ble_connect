@@ -719,14 +719,178 @@ No telemetry. Nothing leaves the device.
 
 ---
 
-## 10. Libraries specified in Phase 2
+## 10. Helpers and testing libraries — **proposed addendum (ADR-0008), awaiting approval**
 
-- `package:one_ble_connect/helpers.dart`: SIG UUID names, advertisement parser, iBeacon / Eddystone /
-  AltBeacon parsers, `ByteReader`/`ByteWriter`, profile codecs (Battery, Device Information, Heart
-  Rate, Environmental Sensing, …).
-- `package:one_ble_connect_testing`: `FakeBle` backend and scripted `VirtualPeripheral`s.
-  Fixed now: the core reads time only through an injectable clock and `Timer`s, so tests using
-  `fake_async` control every timeout, backoff and throttle window.
+Not covered by the G1 approval. Nothing here is implemented until the maintainer approves ADR-0008.
+
+### 10.1 `package:one_ble_connect/helpers.dart` (pure Dart; tree-shaken when unused)
+
+```dart
+// ---- UUID names (T-217) ----
+extension BleUuidNames on BleUuid {
+  String? get sigName;               // "Heart Rate", "Battery Level", ...; null if unknown
+}
+abstract final class BleUuids {      // constants for the services/characteristics used by the codecs
+  static final BleUuid heartRateService, heartRateMeasurement, batteryService, batteryLevel,
+      deviceInformationService, manufacturerName, modelNumber, serialNumber, hardwareRevision,
+      firmwareRevision, softwareRevision, systemId, pnpId, environmentalSensingService,
+      temperature, humidity, pressure, currentTimeService, currentTime, cyclingSpeedAndCadenceService,
+      cscMeasurement, runningSpeedAndCadenceService, rscMeasurement, bloodPressureService,
+      bloodPressureMeasurement, glucoseService, glucoseMeasurement, weightScaleService,
+      weightMeasurement, clientCharacteristicConfiguration, characteristicUserDescription;
+}
+
+// ---- Bytes (T-217) ----
+final class ByteReader {
+  ByteReader(List<int> bytes, {Endian endian = Endian.little});
+  int get remaining;
+  int uint8(); int int8(); int uint16(); int int16(); int uint24(); int int24();
+  int uint32(); int int32(); int uint48(); int uint64();
+  double sfloat();                   // IEEE 11073-20601 16-bit (NaN, NRes, ±INFINITY handled)
+  double float();                    // IEEE 11073-20601 32-bit
+  double float32(); double float64();
+  Uint8List bytes(int length);
+  String utf8([int? length]);        // rest of the buffer when length is null
+  // Reading past the end throws RangeError.
+}
+final class ByteWriter {
+  ByteWriter({Endian endian = Endian.little});
+  void uint8(int v); void int8(int v); void uint16(int v); void int16(int v); void uint24(int v);
+  void int24(int v); void uint32(int v); void int32(int v); void uint48(int v); void uint64(int v);
+  void sfloat(double v); void float(double v); void float32(double v); void float64(double v);
+  void bytes(List<int> v); void utf8(String v);
+  Uint8List toBytes();
+  // Out-of-range values throw RangeError.
+}
+
+// ---- Advertising data (T-218) ----
+final class AdStructure { int get type; Uint8List get data; }
+abstract final class AdvertisementParser {
+  /// Splits raw advertising + scan-response bytes into AD structures (Core Spec Supplement Part A).
+  static List<AdStructure> structures(List<int> raw);   // FormatException on malformed length
+  /// Same fields as the plugin's Advertisement, built from raw bytes.
+  static Advertisement parse(List<int> raw);
+}
+
+// ---- Beacons (T-218) ----
+final class IBeacon { BleUuid get proximityUuid; int get major; int get minor; int get measuredPower;
+  static IBeacon? tryParse(Advertisement a); }          // from manufacturer data 0x004C type 0x02
+sealed class EddystoneFrame { static EddystoneFrame? tryParse(Advertisement a); }  // service data 0xFEAA
+final class EddystoneUid extends EddystoneFrame { int get txPower; Uint8List get namespace; Uint8List get instance; }
+final class EddystoneUrl extends EddystoneFrame { int get txPower; Uri get url; }
+final class EddystoneTlm extends EddystoneFrame { int get batteryMillivolts; double? get temperature;
+  int get advertisingCount; Duration get uptime; }
+final class EddystoneEid extends EddystoneFrame { int get txPower; Uint8List get eid; }
+final class AltBeacon { int get manufacturerId; Uint8List get beaconId; int get referenceRssi;
+  int get reserved; static AltBeacon? tryParse(Advertisement a); }
+
+// ---- Profile codecs (T-219) ----
+// Each value type has `static T decode(List<int> bytes)` (FormatException on malformed input) and,
+// where a client may write or a peripheral may send it, `Uint8List encode()`.
+final class BatteryLevel { int get percent; }
+final class PnpId { int get vendorIdSource; int get vendorId; int get productId; int get productVersion; }
+final class SystemId { int get manufacturerId; int get organizationallyUniqueId; }
+// Device Information strings are plain UTF-8: ByteReader.utf8().
+final class HeartRateMeasurement { int get bpm; bool? get sensorContact; int? get energyExpendedKj;
+  List<Duration> get rrIntervals; }
+final class Temperature { double get celsius; }          // Environmental Sensing 0x2A6E
+final class Humidity { double get percent; }             // 0x2A6F
+final class Pressure { double get pascal; }              // 0x2A6D
+final class CurrentTime { DateTime get time; int get dayOfWeek; int get fractions256; int get adjustReason; }
+final class CscMeasurement { int? get cumulativeWheelRevolutions; Duration? get lastWheelEventTime;
+  int? get cumulativeCrankRevolutions; Duration? get lastCrankEventTime; }
+final class RscMeasurement { double get speedMetersPerSecond; int get cadence; double? get strideLengthMeters;
+  double? get totalDistanceMeters; bool get running; }
+final class BloodPressureMeasurement { double get systolic; double get diastolic; double get meanArterial;
+  BloodPressureUnit get unit; DateTime? get timestamp; double? get pulseRate; int? get userId; int? get status; }
+enum BloodPressureUnit { mmHg, kPa }
+final class GlucoseMeasurement { int get sequenceNumber; DateTime get baseTime; Duration? get timeOffset;
+  double? get concentration; GlucoseUnit? get unit; int? get type; int? get sampleLocation; int? get sensorStatus; }
+enum GlucoseUnit { kgPerLiter, molPerLiter }
+final class WeightMeasurement { double get weight; WeightUnit get unit; DateTime? get timestamp; int? get userId;
+  double? get bmi; double? get height; }
+enum WeightUnit { kilogram, pound }
+```
+
+### 10.2 `package:one_ble_connect_testing`
+
+```dart
+/// In-memory backend. install() registers it as the platform; every BLE call of the app under test
+/// goes to it. Time comes from the injectable clock, so fake_async controls all delays.
+final class FakeBle {
+  static FakeBle install({FakeProfile profile = FakeProfile.android34});
+  static void uninstall();
+
+  FakeProfile get profile; set profile(FakeProfile value);   // capabilities + OS behaviour
+  AdapterState get adapterState; set adapterState(AdapterState value);
+  void setPermission(String nativeName, BlePermissionState state);
+  bool locationServicesOn;
+
+  void addPeripheral(VirtualPeripheral peripheral);           // advertises while added
+  void removePeripheral(DeviceId id);
+  List<VirtualPeripheral> get peripherals;
+
+  /// Next native call named [operation] ("connect", "read", "startScan", …) fails like the OS would.
+  void failNext(String operation, {required int nativeCode, String nativeDomain = 'gatt'});
+  /// Delays every native completion of [operation] (default zero).
+  void setLatency(String operation, Duration latency);
+
+  List<FakeCall> get calls;                                    // recorded native calls, for assertions
+  void addCentral(VirtualCentral central);                     // peripheral-role tests (T-215b)
+}
+final class FakeCall { String get operation; List<Object?> get arguments; DateTime get at; }
+
+/// A capability + behaviour profile: Android API level or iOS version.
+final class FakeProfile {
+  static const FakeProfile android24, android30, android31, android33, android34, android36, ios13, ios17, ios18;
+  FakeProfile copyWith({Map<String, Object?> capabilities});  // override single capabilities
+  bool get isAndroid; int? get androidApi; String? get iosVersion;
+}
+
+/// A scripted remote device for the central role.
+final class VirtualPeripheral {
+  VirtualPeripheral({required DeviceId id, String? name, int rssi = -60,
+      VirtualAdvertisement advertisement = const VirtualAdvertisement(),
+      List<VirtualService> services = const [], bool connectable = true});
+  /// The conformance peer OBC-CONF (docs/spec/conformance.md "Peer"), attribute for attribute.
+  factory VirtualPeripheral.conformancePeer({DeviceId id});
+  DeviceId get id;
+  bool get connected;
+  void notify(BleUuid characteristic, List<int> value, {int index = 0});
+  void disconnect({int reason = 0x13});
+  void setServices(List<VirtualService> services);             // raises services changed when connected
+  void setAdvertisement(VirtualAdvertisement advertisement);
+  void setRssi(int rssi);
+  bool requiresBonding;                                        // encrypted attributes fail until bonded
+}
+final class VirtualAdvertisement {
+  const VirtualAdvertisement({String? localName, List<BleUuid> serviceUuids = const [],
+      Map<int, List<int>> manufacturerData = const {}, Map<BleUuid, List<int>> serviceData = const {},
+      int? txPowerLevel, bool extended = false});
+}
+final class VirtualService {
+  VirtualService({required BleUuid uuid, bool primary = true, List<VirtualCharacteristic> characteristics = const [],
+      List<VirtualService> included = const []});
+}
+final class VirtualCharacteristic {
+  VirtualCharacteristic({required BleUuid uuid, required CharacteristicProperties properties,
+      List<int> value = const [], List<VirtualDescriptor> descriptors = const [], bool encrypted = false,
+      FutureOr<List<int>> Function()? onRead, FutureOr<void> Function(Uint8List value)? onWrite});
+  Uint8List value;
+}
+final class VirtualDescriptor { VirtualDescriptor({required BleUuid uuid, List<int> value = const [], bool writable = false}); }
+
+/// A scripted remote central for the peripheral role (T-215b).
+final class VirtualCentral {
+  VirtualCentral({required DeviceId id, int maxUpdateLength = 20});
+  Future<void> connect(); Future<void> disconnect();
+  Future<Uint8List> read(BleUuid service, BleUuid characteristic, {int offset = 0});
+  Future<void> write(BleUuid service, BleUuid characteristic, List<int> value, {bool withResponse = true});
+  Future<void> writeBatch(List<(BleUuid service, BleUuid characteristic, List<int> value)> writes); // iOS-style batch
+  Future<Stream<Uint8List>> subscribe(BleUuid service, BleUuid characteristic, {bool indicate = false});
+  List<int>? lastAttError;
+}
+```
 
 ---
 
