@@ -1,6 +1,6 @@
 # ADR-0005 · Independent test peer on Bumble
 
-Status: accepted (emulator route proven locally; CI and USB-dongle routes pending) · Date: 2026-12-10 · Tasks: T-004, T-006, T-007
+Status: accepted (emulator route proven locally and in CI; USB-dongle route pending) · Date: 2026-12-10 · Tasks: T-004, T-006, T-007
 
 ## Context
 PLAN.md §5: a test peer that does not use our plugin, so a plugin bug cannot hide behind a matching peer bug.
@@ -13,5 +13,5 @@ PLAN.md §5: a test peer that does not use our plugin, so a plugin bug cannot hi
 - Real-radio route: Bumble on a USB Bluetooth dongle (spike c). Fallback: ESP32 firmware with the same service.
 
 ## Open
-- Spike b in GitHub Actions (workflow `spike-b`): result pending.
+- Spike b in GitHub Actions: green (run 48438161400, API 35 google_apis emulator; read in 1.8 s).
 - Spike c: blocked, no dongle.
