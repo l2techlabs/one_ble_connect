@@ -476,41 +476,50 @@ void main() {
     });
 
     // B-Q-2 exception, D-23: an MTU timeout inside connect is logged, not fatal; the MTU stays 23.
-    test('an MTU request over operationTimeout is logged and connect goes on to discovery', () {
-      timed((async) {
-        final logs = <BleLogRecord>[];
-        final sub = BleAdapter.instance.logs.listen(logs.add);
-        platform.mtuGate = Completer<int>();
-        final s = _Outcome(
-          central.connect(
-            _a,
-            options: const ConnectOptions(operationTimeout: Duration(seconds: 2)),
-          ),
-        );
-        async.elapse(const Duration(milliseconds: 1999));
-        expect(s.done, isFalse);
-        expect(platform.count('discoverServices(${_a.value})'), 0);
-        async.elapse(const Duration(milliseconds: 1));
-        expect(s.value?.state, SessionState.connected);
-        expect(platform.count('discoverServices(${_a.value})'), 1);
-        expect(platform.count('disconnect(${_a.value})'), 0, reason: 'the link stays up');
-        expect(
-          logs.where(
-            (r) =>
-                r.level == BleLogLevel.warning &&
-                r.deviceId == _a &&
-                r.error is BleTimeout &&
-                (r.error! as BleTimeout).operation == BleTimeoutOperation.mtu,
-          ),
-          hasLength(1),
-        );
-        platform.mtuGate!.complete(247); // a late reply is ignored
-        async.flushMicrotasks();
-        expect(negotiatedMtu(s.value!), 23);
-        unawaited(sub.cancel());
-        unawaited(s.value!.disconnect());
-      });
-    });
+    // Bridge contract: one GATT call at a time per device, so discovery waits until native settled
+    // the timed-out MTU request.
+    test(
+      'an MTU request over operationTimeout is logged; discovery waits for native to settle it',
+      () {
+        timed((async) {
+          final logs = <BleLogRecord>[];
+          final sub = BleAdapter.instance.logs.listen(logs.add);
+          platform.mtuGate = Completer<int>();
+          final s = _Outcome(
+            central.connect(
+              _a,
+              options: const ConnectOptions(operationTimeout: Duration(seconds: 2)),
+            ),
+          );
+          async.elapse(const Duration(seconds: 2));
+          expect(s.done, isFalse);
+          expect(
+            logs.where(
+              (r) =>
+                  r.level == BleLogLevel.warning &&
+                  r.deviceId == _a &&
+                  r.error is BleTimeout &&
+                  (r.error! as BleTimeout).operation == BleTimeoutOperation.mtu,
+            ),
+            hasLength(1),
+          );
+          expect(
+            platform.count('discoverServices(${_a.value})'),
+            0,
+            reason: 'the MTU request is still pending natively',
+          );
+          async.elapse(const Duration(seconds: 1));
+          platform.mtuGate!.complete(247); // the late reply settles it; its value is ignored
+          async.flushMicrotasks();
+          expect(platform.count('discoverServices(${_a.value})'), 1);
+          expect(s.value?.state, SessionState.connected);
+          expect(platform.count('disconnect(${_a.value})'), 0, reason: 'the link stays up');
+          expect(negotiatedMtu(s.value!), 23);
+          unawaited(sub.cancel());
+          unawaited(s.value!.disconnect());
+        });
+      },
+    );
 
     test('a discovery over operationTimeout fails with BleTimeout(discover), link closed', () {
       timed((async) {

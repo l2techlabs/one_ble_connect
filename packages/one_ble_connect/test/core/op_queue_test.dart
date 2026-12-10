@@ -174,12 +174,18 @@ void main() {
       });
     });
 
-    test('a non-fatal timeout (requestMtu, bond) fails only the call; the queue goes on', () {
+    // Bridge contract: one GATT call at a time per device. A timed-out requestMtu may still be
+    // pending natively, so the next call waits until native settled it.
+    test('a non-fatal timeout (requestMtu) fails the call at once; the next waits for native', () {
       timed((async) {
+        final mtu = Completer<int>();
         final a = _Outcome(
           q.run(
             'requestMtu',
-            never<int>('mtu'),
+            () {
+              log.add('start mtu');
+              return mtu.future;
+            },
             timeoutOperation: BleTimeoutOperation.mtu,
             fatalTimeout: false,
           ),
@@ -190,7 +196,13 @@ void main() {
           a.error,
           isA<BleTimeout>().having((e) => e.operation, 'op', BleTimeoutOperation.mtu),
         );
-        expect(b.value, 2, reason: 'native bounds a pending requestMtu itself (bridge contract)');
+        expect(log, ['start mtu'], reason: 'the MTU request is still pending natively');
+        expect(b.done, isFalse);
+        mtu.complete(247); // the late reply settles it; its value is ignored
+        async.elapse(Duration.zero);
+        expect(b.value, 2);
+        expect(log, ['start mtu', 'start b', 'end b']);
+        expect(a.error, isA<BleTimeout>());
         expect(fatal, isEmpty);
       });
     });
