@@ -315,7 +315,9 @@ enum PlatformGattEventKind: Int, CaseIterable {
 /// Generated class from Pigeon that represents data sent in messages.
 struct PlatformErrorDetails: Hashable, CustomStringConvertible {
   var code: PlatformErrorCode
-  /// Namespace of [nativeCode]: Android "gatt" (BluetoothGatt status), "scan" (SCAN_FAILED_*),
+  /// Namespace of [nativeCode]: Android "gatt" (an ATT error from the remote device), "gattStack"
+  /// (a BluetoothGatt stack status; native classifies busy / resource / security cases into the
+  /// matching [code] itself), "scan" (SCAN_FAILED_*),
   /// "advertise" (ADVERTISE_FAILED_*), "status" (BluetoothStatusCodes), "bond", "exception";
   /// iOS "CBErrorDomain", "CBATTErrorDomain", "NSError". Codes overlap across domains.
   var nativeDomain: String? = nil

@@ -22,18 +22,34 @@ final class ErrorContext {
   final Duration? timeout;
 }
 
-/// Android BluetoothGatt stack statuses that fall in the ATT application range (0x80–0x9F) but are
-/// not application errors: GATT_INTERNAL_ERROR, GATT_ERROR, GATT_CONNECTION_CONGESTED,
-/// GATT_CONNECTION_TIMEOUT.
+/// Bridge contract (ble_api.dart, PlatformErrorDetails.nativeDomain): Android native reports remote
+/// ATT errors with domain "gatt" and its own stack statuses with domain "gattStack" (classifying
+/// busy / resource / security cases into the matching PlatformErrorCode itself). As a safety net,
+/// the documented BluetoothGatt stack constants that fall in the ATT application range are never
+/// treated as application errors even under "gatt": GATT_INTERNAL_ERROR, GATT_ERROR,
+/// GATT_CONNECTION_CONGESTED, GATT_CONNECTION_TIMEOUT.
 const Set<int> _androidStackStatuses = {0x81, 0x85, 0x8f, 0x93};
 
-const Set<int> _securityCodes = {0x05, 0x08, 0x0f};
+/// ATT codes that mean the link is not secure enough: insufficient authentication (0x05),
+/// authorization (0x08), encryption key size (0x0C), encryption (0x0F).
+const Set<int> _securityCodes = {0x05, 0x08, 0x0c, 0x0f};
+
+final Map<String, PlatformErrorCode> _codesByName = {
+  for (final c in PlatformErrorCode.values) c.name: c,
+};
 
 /// Maps any error from the platform layer to a [BleException] (behavior.md B-ER-1).
 BleException toBleException(Object error, ErrorContext context) {
   if (error is BleException) return error;
+  // Errors carried inside events (PlatformScanEvent.error, PlatformConnectionEvent.error).
+  if (error is PlatformErrorDetails) return _fromDetails(error, null, context);
   if (error is PlatformException && error.details is PlatformErrorDetails) {
     return _fromDetails(error.details as PlatformErrorDetails, error.message, context);
+  }
+  // A PlatformException whose code is one of ours but without details.
+  final known = error is PlatformException ? _codesByName[error.code] : null;
+  if (error is PlatformException && known != null) {
+    return _fromDetails(PlatformErrorDetails(code: known), error.message, context);
   }
   if (error is PlatformException) {
     return BleUnknownError(
@@ -137,6 +153,7 @@ BleException _fromDetails(PlatformErrorDetails d, String? message, ErrorContext 
 
 BleGattError _gattError(PlatformErrorDetails d, String? message) {
   final raw = d.nativeCode;
+  final attCode = raw != null && (d.nativeDomain == 'gatt' || d.nativeDomain == 'CBATTErrorDomain');
   GattStatus? status;
   if (raw != null) {
     final attDomain = d.nativeDomain == 'gatt' || d.nativeDomain == 'CBATTErrorDomain';
@@ -146,7 +163,7 @@ BleGattError _gattError(PlatformErrorDetails d, String? message) {
   status ??= GattStatus.unlikelyError;
   return BleGattError(
     status: status,
-    isSecurity: _securityCodes.contains(status.code),
+    isSecurity: attCode && _securityCodes.contains(raw) || _securityCodes.contains(status.code),
     message: message,
     nativeCode: raw,
     nativeDetails: d.nativeName,

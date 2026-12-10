@@ -52,6 +52,7 @@ void main() {
   test('fields the bridge does not report yet default to unsupported', () {
     final c = capabilitiesFromPlatform(_platform());
     // Background, L2CAP, accessory and peripheral-role details arrive with T-201b/c.
+    expect(c.peripheral, isFalse);
     expect(c.backgroundScan, isFalse);
     expect(c.backgroundScanRequiresServiceFilter, isFalse);
     expect(c.l2capClient, isFalse);

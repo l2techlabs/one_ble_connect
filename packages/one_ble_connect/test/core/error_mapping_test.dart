@@ -159,6 +159,56 @@ void main() {
     });
   });
 
+  test('errors carried inside events (bare PlatformErrorDetails) are mapped too', () {
+    final e = toBleException(
+      PlatformErrorDetails(
+        code: PlatformErrorCode.disconnected,
+        nativeCode: 8,
+        nativeDomain: 'gatt',
+      ),
+      ctx,
+    );
+    expect(e, isA<BleDisconnected>().having((e) => e.nativeCode, 'nativeCode', 8));
+    expect(
+      toBleException(
+        PlatformErrorDetails(
+          code: PlatformErrorCode.scanThrottled,
+          nativeCode: 6,
+          nativeDomain: 'scan',
+        ),
+        ctx,
+      ),
+      isA<BleScanThrottled>(),
+    );
+  });
+
+  test('a PlatformException with one of our codes but no details is mapped by its code', () {
+    expect(toBleException(PlatformException(code: 'busy', message: 'later'), ctx), isA<BleBusy>());
+    expect(toBleException(PlatformException(code: 'poweredOff'), ctx), isA<BlePoweredOff>());
+  });
+
+  test('ATT 0x0C (insufficient encryption key size) is a security error', () {
+    final e =
+        toBleException(
+              native(PlatformErrorCode.gattError, nativeCode: 0x0c, domain: 'CBATTErrorDomain'),
+              ctx,
+            )
+            as BleGattError;
+    expect(e.isSecurity, isTrue);
+    expect(e.nativeCode, 0x0c);
+  });
+
+  test('Android stack statuses reported under "gattStack" are never application errors', () {
+    final e =
+        toBleException(
+              native(PlatformErrorCode.gattError, nativeCode: 0x89, domain: 'gattStack'),
+              ctx,
+            )
+            as BleGattError;
+    expect(e.status, GattStatus.unlikelyError);
+    expect(e.nativeCode, 0x89);
+  });
+
   test('a PlatformException without our details becomes BleUnknownError', () {
     final e = toBleException(
       PlatformException(code: 'channel-error', message: 'Unable to establish connection'),

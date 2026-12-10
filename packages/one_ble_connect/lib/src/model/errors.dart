@@ -366,7 +366,7 @@ final class BleScanThrottled extends BleException {
     super.nativeDetails,
   });
 
-  /// When a new scan may start.
+  /// When a new scan may start; zero when unknown (native throttling does not say).
   final Duration retryAfter;
 
   @override

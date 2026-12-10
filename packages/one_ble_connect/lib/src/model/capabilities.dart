@@ -195,7 +195,8 @@ final class BleCapabilities {
 /// (peripheral role, L2CAP, background, accessory; T-201b/c) stay unsupported.
 BleCapabilities capabilitiesFromPlatform(PlatformCapabilities p) => BleCapabilities._(
   central: p.central,
-  peripheral: p.peripheral,
+  // The peripheral role is reported once its features are on the bridge (T-201b).
+  peripheral: false,
   requestEnable: p.requestEnable,
   scan: p.scan,
   scanModeHonoured: p.scanModeHonoured,
