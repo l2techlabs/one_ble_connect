@@ -26,6 +26,7 @@ import 'scenarios/connect_disconnect_idempotent.dart';
 import 'scenarios/connect_discovery_failure.dart';
 import 'scenarios/connect_failure.dart';
 import 'scenarios/connect_mtu_failure_non_fatal.dart';
+import 'scenarios/connect_multi.dart';
 import 'scenarios/connect_options.dart';
 import 'scenarios/connect_same_id.dart';
 import 'scenarios/connect_states.dart';
@@ -103,6 +104,7 @@ final List<Scenario> scenarios = <Scenario>[
   connectCancelNoop,
   connectFailure,
   connectMtuFailureNonFatal,
+  connectMulti,
   connectDiscoveryFailure,
   connectDisconnectIdempotent,
   centralSessions,

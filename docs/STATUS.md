@@ -3,9 +3,9 @@
 > Read first, update last. Updated after **every merged task**.
 
 **Stage:** 1 (Android + iOS) · **Phase:** 2 — Pure-Dart core (G1 approved 2026-12-10) · **Last updated:** 2026-12-10
-**Progress:** 24 / 119 tasks done (20 %) · Stage 1 · counted from `docs/tasks/T-*.md` headers (`Status: done`).
+**Progress:** 25 / 119 tasks done (21 %) · Stage 1 · counted from `docs/tasks/T-*.md` headers (`Status: done`).
 **Pause point (maintainer, 2026-12-10):** stop at 25 % (30 tasks) — finish T-207 and the next GATT tasks, update this file, stop. Resume with "Continue Stage 1".
-**Next action:** T-207 operation queue in review (#26, review fixes in progress); then T-208a/b/c, T-209, T-212a until the 25 % pause point.
+**Next action:** T-208a (GATT discovery + logical handles); then T-208b, T-208c, T-209, T-212a until the 25 % pause point.
 `main` is protected: both `verify` checks required.
 
 | PR | Task | State |
@@ -31,7 +31,8 @@
 | #23 | T-205b scanning de-dup, throttle guard | merged |
 | #24 | T-206a sessions: connect, cancel, state machine | merged |
 | #25 | T-206b central: system devices, connection events | merged |
-| #26 | T-207 operation queue | in review (fixes in progress) |
+| #26 | T-207 operation queue | merged |
+| #27 | STATUS progress tracker | merged |
 
 ## Phase 0 tasks
 
@@ -72,7 +73,7 @@
 | T-205b | Core · Scanning: de-dup, throttle guard, failures, options | done (#23) |
 | T-206a | Core · Sessions: connect, cancel, state machine | done (#24) |
 | T-206b | Core · Central: sessions list, system-connected and known devices, connection events | done (#25; ADR-0011) |
-| T-207 | Core · Per-session operation queue | in review (#26) |
+| T-207 | Core · Per-session operation queue | done (#26; queue.* scenarios moved to T-208b) |
 
 ## Blocked / needed from the maintainer
 

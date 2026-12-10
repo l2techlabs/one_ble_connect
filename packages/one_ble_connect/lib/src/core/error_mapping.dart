@@ -16,10 +16,13 @@ final class ErrorContext {
   final DeviceId? deviceId;
 
   /// The timeout category for native timeouts. Every call site passes it; when it is missing a
-  /// native timeout is reported as `BleTimeoutOperation.connect` with `after` zero.
+  /// native timeout is reported as `BleTimeoutOperation.connect`.
   final BleTimeoutOperation? timeoutOperation;
 
-  /// The timeout that applied, if known.
+  /// The bound that elapsed when native reports a timeout, becoming `BleTimeout.after`. Pass it
+  /// only when native ran exactly this bound; a timeout native ran on its own bound (unknown to
+  /// the core: a GATT call in the operation queue, the native connect) leaves it out, and `after`
+  /// is zero.
   final Duration? timeout;
 }
 

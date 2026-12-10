@@ -239,7 +239,7 @@ final class BleTimeout extends BleException {
   /// The operation that timed out.
   final BleTimeoutOperation operation;
 
-  /// The timeout that elapsed.
+  /// The timeout that elapsed; zero when unknown (e.g. a timeout reported by the OS itself).
   final Duration after;
 
   @override

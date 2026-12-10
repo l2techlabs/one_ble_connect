@@ -6,6 +6,7 @@ import 'package:one_ble_connect_platform_interface/one_ble_connect_platform_inte
 import 'adapter.dart';
 import 'core/error_mapping.dart';
 import 'core/logger.dart';
+import 'core/op_queue.dart';
 import 'model/connect.dart';
 import 'model/enums.dart';
 import 'model/errors.dart';
@@ -42,6 +43,16 @@ final class BleSession {
   int _mtu = 23;
   List<PlatformService>? _services;
 
+  /// Dropped by [resetSessions]: no native call and no state change follows.
+  bool _disposed = false;
+
+  /// Every native GATT call of the session, the post-connect MTU request and discovery first.
+  late final OpQueue _queue = OpQueue(
+    deviceId: deviceId,
+    timeout: _options.operationTimeout,
+    onFatalTimeout: (e) => _core._timedOut(this, e),
+  );
+
   /// The state: the current one first to each listener, then every change (B-CN-5). Broadcast.
   /// Completes after `closed`; a listener after that gets `closed`, then done.
   Stream<SessionState> get states => Stream.multi((controller) {
@@ -62,10 +73,10 @@ final class BleSession {
   /// Ends the session; completes when it is `closed` (B-CN-8). Idempotent: later and concurrent
   /// calls share the first one, after `closed` it completes at once. Never throws: a native
   /// failure is logged and the session still closes. On a session still connecting, the pending
-  /// `connect` throws [BleCancelled].
+  /// `connect` throws [BleCancelled]. Running and queued operations fail with [BleDisconnected]
+  /// when the session closes; none starts while it disconnects (B-Q-4).
   ///
-  /// TODO(T-207): running and queued operations fail with BleDisconnected. TODO(T-211): ends
-  /// reconnect attempts.
+  /// TODO(T-211): ends reconnect attempts.
   Future<void> disconnect() => _core.disconnect(this);
 }
 
@@ -100,8 +111,13 @@ int negotiatedMtu(BleSession s) => s._mtu;
 @internal
 List<PlatformService>? discoveredServices(BleSession s) => s._services;
 
+/// The operation queue of [s] (T-207). For the GATT operations of T-208b.. and for tests.
+@internal
+OpQueue sessionQueue(BleSession s) => s._queue;
+
 /// Back to no sessions: every session is dropped without a native call (the fake or the new
-/// isolate's `initialize` closes native links); a pending `connect` never completes.
+/// isolate's `initialize` closes native links), also one whose MTU request or discovery is pending;
+/// a pending `connect` never completes.
 @internal
 void resetSessions() {
   _sessions.dispose();
@@ -185,47 +201,66 @@ final class _Sessions {
         s,
         link.catchError((Object e) {
           release = null; // the native attempt ended by itself
-          throw _linkError(s, _map(s, 'connect', e, BleTimeoutOperation.connect, o.timeout));
+          throw _linkError(s, _map(s, 'connect', e, BleTimeoutOperation.connect));
         }),
       );
       s._timer?.cancel();
       s._linkUp = true;
-      // TODO(T-207): run the MTU request and the discovery through the session's queue (B-Q-1);
-      // an MTU request that timed out here may still be outstanding natively.
-      if (o.requestMtu) {
-        try {
-          s._mtu = await _step(
-            s,
-            'requestMtu',
-            () => p.requestMtu(id.value, _mtuRequest),
-            BleTimeoutOperation.mtu,
-            fatalTimeout: false,
-          );
-          _log(BleLogLevel.debug, s, () => 'MTU ${s._mtu}');
-        } on _Failed catch (f) {
-          // D-23, B-Q-2: a failure or a timeout is not fatal; the MTU stays 23.
-          _log(BleLogLevel.warning, s, () => 'requestMtu failed; connect goes on', error: f.error);
-        }
-      }
-      if (o.discover) {
-        try {
-          s._services = await _step(
-            s,
-            'discoverServices',
-            () => p.discoverServices(id.value),
-            BleTimeoutOperation.discover,
-            fatalTimeout: true,
-          );
-        } on _Failed catch (f) {
-          throw f.error;
-        }
+      // The MTU request and the discovery are the session's first queued operation, held as one
+      // (B-Q-1, B-Q-6): nothing queued meanwhile runs before the session is set up. An MTU request
+      // that timed out may still be pending natively; the queue sends the discovery only once
+      // native settled it, or treats it as a fatal timeout at its hard cap (OpQueue).
+      if (o.requestMtu || o.discover) {
+        await _race(
+          s,
+          s._queue.hold((steps) async {
+            if (o.requestMtu) {
+              try {
+                s._mtu = await _step(
+                  s,
+                  steps.run(
+                    'requestMtu',
+                    () => p.requestMtu(id.value, _mtuRequest),
+                    timeoutOperation: BleTimeoutOperation.mtu,
+                    fatalTimeout: false,
+                  ),
+                );
+                _log(BleLogLevel.debug, s, () => 'MTU ${s._mtu}');
+              } on _Failed catch (f) {
+                // D-23, B-Q-2: a failure or a timeout is not fatal; the MTU stays 23.
+                _log(
+                  BleLogLevel.warning,
+                  s,
+                  () => 'requestMtu failed; connect goes on',
+                  error: f.error,
+                );
+              }
+            }
+            if (o.discover) {
+              try {
+                s._services = await _step(
+                  s,
+                  steps.run(
+                    'discoverServices',
+                    () => p.discoverServices(id.value),
+                    timeoutOperation: BleTimeoutOperation.discover,
+                  ),
+                );
+              } on _Failed catch (f) {
+                throw f.error;
+              }
+            }
+          }),
+        );
       }
       // An abort that landed after the last reply, before this point, is not lost (B-CN-8).
       if (s._abort.isCompleted) await s._abort.future;
       _set(s, SessionState.connected);
       return s;
     } catch (e) {
-      final error = e is BleException ? e : _map(s, 'connect', e, null, null);
+      // resetSessions ended the queue: nothing follows, the connect stays pending.
+      if (s._disposed) return Completer<BleSession>().future;
+      final error = e is BleException ? e : _map(s, 'connect', e, null);
       s._timer?.cancel();
       final level = error is BleCancelled ? BleLogLevel.info : BleLogLevel.warning;
       _log(level, s, () => 'connect failed', error: error);
@@ -235,45 +270,36 @@ final class _Sessions {
     }
   }
 
-  /// The MTU request or the discovery of the attempt, bounded by `operationTimeout` (D-20). A
-  /// native failure is a [_Failed]; a drop is a [BleConnectionFailed] (B-CN-2, B-CN-3). A timeout
-  /// aborts the attempt when [fatalTimeout], else it is a [_Failed] too (B-Q-2: `requestMtu`).
-  /// No timer outlives it.
-  Future<T> _step<T>(
-    BleSession s,
-    String operation,
-    Future<T> Function() call,
-    BleTimeoutOperation op, {
-    required bool fatalTimeout,
-  }) async {
-    final after = s._options.operationTimeout;
-    final timedOut = Completer<Never>()..future.ignore();
-    final timer = Timer(after, () {
-      final error = BleTimeout(
-        operation: op,
-        after: after,
-        message: '$operation of ${s.deviceId.value} timed out after $after',
-      );
-      if (fatalTimeout) {
-        _abort(s, error);
-      } else {
-        timedOut.completeError(_Failed(error));
-      }
-    });
-    final f = Future.sync(call).catchError((Object e) {
-      final error = _linkError(s, _map(s, operation, e, op, after));
+  /// The MTU request or the discovery step [f] of the attempt, bounded by `operationTimeout`
+  /// (D-20). A native failure or a timeout is a [_Failed]; a fatal timeout also aborts the attempt
+  /// ([_timedOut]). A drop is a [BleConnectionFailed] (B-CN-2, B-CN-3). After [resetSessions] it
+  /// never completes: nothing more happens for that session.
+  Future<T> _step<T>(BleSession s, Future<T> f) => _race(
+    s,
+    f.catchError((Object e) {
+      if (s._disposed) return Completer<T>().future;
+      final error = _linkError(s, e is BleException ? e : _map(s, 'connect', e, null));
       if (error is! BleConnectionFailed) throw _Failed(error);
-      // The link dropped: from now on the drop decides, not the timeout (B-CN-3). The
-      // `disconnected` event carries the native status. Native sends it first; should the reply
-      // still win the race to Dart, wait a moment for it.
-      timer.cancel();
+      // The link dropped: the drop decides (B-CN-3). The `disconnected` event carries the
+      // native status. Native sends it first; should the reply still win the race to Dart,
+      // wait a moment for it.
       final grace = Timer(_dropGrace, () => _abort(s, error));
       return s._abort.future.whenComplete(grace.cancel);
-    });
-    try {
-      return await _race(s, Future.any([f, timedOut.future]));
-    } finally {
-      timer.cancel();
+    }),
+  );
+
+  /// A fatal GATT timeout (B-Q-2): the attempt fails, a connected session disconnects.
+  void _timedOut(BleSession s, BleTimeout error) {
+    if (s._disposed) return;
+    switch (s._state) {
+      case SessionState.connecting:
+        _abort(s, error);
+      case SessionState.connected:
+        // TODO(T-211): the reconnect policy applies after the disconnect.
+        _log(BleLogLevel.warning, s, () => 'operation timed out: disconnecting', error: error);
+        unawaited(disconnect(s));
+      default:
+        break;
     }
   }
 
@@ -281,20 +307,18 @@ final class _Sessions {
   Future<T> _race<T>(BleSession s, Future<T> f) => Future.any([f, s._abort.future]);
 
   void _abort(BleSession s, BleException error) {
-    if (s._state != SessionState.connecting || s._abort.isCompleted) return;
+    if (s._disposed || s._state != SessionState.connecting || s._abort.isCompleted) return;
+    // The attempt ends: a post-connect step may still be pending natively, send nothing more.
+    s._queue.stop();
     s._abort.completeError(error);
   }
 
-  BleException _map(
-    BleSession s,
-    String operation,
-    Object e,
-    BleTimeoutOperation? op,
-    Duration? t,
-  ) => toBleException(
-    e,
-    ErrorContext(operation: operation, deviceId: s.deviceId, timeoutOperation: op, timeout: t),
-  );
+  BleException _map(BleSession s, String operation, Object e, BleTimeoutOperation? op) =>
+      toBleException(
+        e,
+        // No `timeout`: a native timeout ran on native's own bound (ErrorContext.timeout).
+        ErrorContext(operation: operation, deviceId: s.deviceId, timeoutOperation: op),
+      );
 
   /// A link that went down before `connect` completed is a [BleConnectionFailed] (B-CN-3).
   BleException _linkError(BleSession s, BleException e) => e is BleDisconnected
@@ -308,6 +332,7 @@ final class _Sessions {
 
   /// Native disconnect: cancels a pending attempt or closes the link. A failure is logged.
   Future<void> _release(BlePlatform p, BleSession s) async {
+    if (s._disposed) return;
     try {
       _log(BleLogLevel.debug, s, () => 'disconnect (native)');
       await p.disconnect(s.deviceId.value);
@@ -316,7 +341,7 @@ final class _Sessions {
         BleLogLevel.warning,
         s,
         () => 'native disconnect failed',
-        error: _map(s, 'disconnect', e, null, null),
+        error: _map(s, 'disconnect', e, null),
       );
     }
   }
@@ -338,8 +363,7 @@ final class _Sessions {
           ),
         );
       case SessionState.connected:
-        // B-CN-6 `none`. TODO(T-211): backoff / system → reconnecting. TODO(T-207): pending
-        // operations fail with BleDisconnected.
+        // B-CN-6 `none`. TODO(T-211): backoff / system → reconnecting (pause the queue).
         _log(
           BleLogLevel.info,
           s,
@@ -377,6 +401,7 @@ final class _Sessions {
         break;
       case SessionState.connected || SessionState.reconnecting:
         _set(s, SessionState.disconnecting);
+        s._queue.stop(); // nothing more is sent; all fail when closed
         await _release(await corePlatform(), s);
         _close(s);
     }
@@ -401,6 +426,7 @@ final class _Sessions {
   void _close(BleSession s) {
     if (s._state == SessionState.closed) return;
     s._timer?.cancel();
+    s._queue.end(BleDisconnected(id: s.deviceId)); // B-Q-4, in order
     s._unregister?.call();
     if (identical(open[s.deviceId], s)) open.remove(s.deviceId);
     _set(s, SessionState.closed);
@@ -411,7 +437,11 @@ final class _Sessions {
   void dispose() {
     unawaited(_events?.cancel());
     for (final s in open.values) {
+      // First: the queue's end below fails a pending MTU request or discovery, and nothing may
+      // follow from that (no native call, the pending connect stays pending).
+      s._disposed = true;
       s._timer?.cancel();
+      s._queue.end(BleDisconnected(id: s.deviceId));
       s._unregister?.call();
       unawaited(s._changes.close());
     }
