@@ -43,3 +43,6 @@ __pycache__/
 # Local secrets and agent settings
 .env
 .claude/settings.local.json
+
+# Agent worktrees
+.claude/worktrees/
