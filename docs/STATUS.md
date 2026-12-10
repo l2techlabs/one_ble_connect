@@ -2,8 +2,8 @@
 
 > Read first, update last. Updated after **every merged task**.
 
-**Stage:** 1 (Android + iOS) · **Phase:** 1 — Specs (Phase 0 done except T-007, blocked on dongle) · **Last updated:** 2026-12-10
-**Next action:** Gate G1 — maintainer reviews the API (docs/spec/api.md), behaviour (behavior.md), conformance list and the decisions (api.md §13 D-1..D-24, conformance.md "Questions for G1"). Phase 2 starts after approval.
+**Stage:** 1 (Android + iOS) · **Phase:** 2 — Pure-Dart core (G1 approved 2026-12-10) · **Last updated:** 2026-12-10
+**Next action:** Phase 2 — T-201a (platform interface, central/session/GATT). G1 approved 2026-12-10.
 `main` is protected: both `verify` checks required.
 
 | PR | Task | State |
@@ -14,21 +14,33 @@
 | #6 | T-005 spike a | merged |
 | #7 #8 | T-101, T-102 studies | merged |
 | #10 | T-103 API + behaviour spec (draft for G1) | merged |
-| #11 | T-105 conformance list | merging |
-| #12 | T-106 task breakdown (105 tasks) | merging |
+| #11 | T-105 conformance list | merged |
+| #12 | T-106 task breakdown (105 tasks) | merged |
+| #13 | T-107 G1 approval record | open |
 
 ## Phase 0 tasks
 
 | Task | Title | Status | Evidence |
 |---|---|---|---|
-| T-001 | Repo bootstrap | in progress | Names free; repo created; main pushed 2026-12-10. Branch protection pending (after CI merges). |
+| T-001 | Repo bootstrap | done | Names free; repo created; main protected (both verify checks required). |
 | T-002 | Workspace skeleton + tool/verify | done | `tool/verify --skip-ios` green 2026-12-10; iOS build not run locally (no iOS platform in Xcode). |
-| T-003 | CI | merged into #1; branch protection pending | Green on ubuntu + macos-15 incl. iOS no-codesign build (48429790893, 48431806579). |
-| T-004 | Test-bench Python env | in review (#3) | `tool/bench-setup` → bumble 0.0.236 on Python 3.13.18. |
+| T-003 | CI | done (#2 via #1) | Green on ubuntu + macos-15; required by branch protection. |
+| T-004 | Test-bench Python env | done (#3, #9) | `tool/bench-setup` → bumble 0.0.236 on Python 3.13.18. |
 | T-005 | Spike a: native round trip | done (#6) | Android emulator 4/4 pass; iOS simulator 4/4 pass in CI (run 48435630100). ADR-0001 accepted. |
 | T-006 | Spike b: Bumble ↔ emulator | done (#4) | Local pass and CI pass on a GitHub-hosted emulator (read 0b1e5a1e via netsim). |
 | T-007 | Spike c: Bumble dongle ↔ phone | blocked | No USB Bluetooth dongle connected. |
 | T-008 | Baseline ADRs | done (#5) | ADR-0002..0005. |
+
+## Phase 1 tasks
+
+| Task | Title | Status |
+|---|---|---|
+| T-101 | Android capability study | done (#7) |
+| T-102 | iOS capability study | done (#8) |
+| T-103 | API spec + behaviour contract | done (#10) |
+| T-105 | Conformance scenarios + STATUS board | done (#11) |
+| T-106 | Task breakdown Phases 2–9 | done (#12) |
+| T-107 | Record G1 approval | in review (#13) |
 
 ## Blocked / needed from the maintainer
 

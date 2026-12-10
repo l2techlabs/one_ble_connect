@@ -22,6 +22,9 @@ Keep PRs under ~500 changed lines (generated code excluded). Update STATUS after
 Keep going task to task and phase to phase. If blocked on the maintainer or hardware: note it in STATUS "Blocked", say once what you need, move to unblocked work. Batch requests for things only the maintainer can do (Xcode signing, permission/pairing dialogs, plugging in hardware).
 Android and iOS halves of a phase may run in parallel in separate git worktrees.
 
+## Status of the gates
+- G1 approved 2026-12-10: spec in `docs/spec/` is the contract; API changes now need an ADR + approval.
+
 ## Stop and wait for the maintainer
 - **G1** end of Phase 1: API on one screen (main classes/methods, one line each), decisions needed, where the full spec is.
 - **G2** before every alpha/beta/rc: PLAN.md §7 pre-release checklist with evidence per item (what ran, which device, result) + manual checks as short numbered steps.
@@ -34,7 +37,7 @@ Android and iOS halves of a phase may run in parallel in separate git worktrees.
 - (Approved 2026-12-10: repo created and first push. You may push branches, open PRs and merge your own when the merge conditions hold.)
 
 ## Hard rules
-- **Clean room.** Never open, fetch, search for or paraphrase the source of another BLE plugin (flutter_blue_plus, flutter_reactive_ble, universal_ble, bluetooth_low_energy, or any other), and never reproduce their code from memory. Design only from official Android, Apple, Flutter, Dart and Pigeon docs.
+- **Clean room.** Never open, fetch, search for or paraphrase the source of another BLE plugin (flutter_blue_plus, flutter_reactive_ble, universal_ble, bluetooth_low_energy, or any other), and never reproduce their code from memory. Design only from official Android, Apple, Flutter, Dart and Pigeon docs. Two approved exceptions, done only as ADR-0006 describes: the automated duplicate-code scan (match locations only, never their code) and migration guides written from public API reference pages.
 - **Never weaken, skip or delete a test to make it pass.** If a test is wrong, fix it in its own change with the reason.
 - **"Compiles" is not "works".** Bluetooth does not exist in the iOS simulator. State plainly what ran on a real device and what did not.
 - No public API change without changing `docs/spec/` first; after G1 that also needs an ADR and approval. API frozen from `1.0.0-beta.1`.
