@@ -25,7 +25,7 @@
 | T-002 | Workspace skeleton + tool/verify | done | `tool/verify --skip-ios` green 2026-12-10; iOS build not run locally (no iOS platform in Xcode). |
 | T-003 | CI | merged into #1; branch protection pending | Green on ubuntu + macos-15 incl. iOS no-codesign build (48429790893, 48431806579). |
 | T-004 | Test-bench Python env | in review (#3) | `tool/bench-setup` → bumble 0.0.236 on Python 3.13.18. |
-| T-005 | Spike a: native round trip | done (#6) | Android emulator 4/4 pass; iOS simulator run in CI (spike-a) pending. |
+| T-005 | Spike a: native round trip | done (#6) | Android emulator 4/4 pass; iOS simulator 4/4 pass in CI (run 48435630100). ADR-0001 accepted. |
 | T-006 | Spike b: Bumble ↔ emulator | done (#4) | Local pass and CI pass on a GitHub-hosted emulator (read 0b1e5a1e via netsim). |
 | T-007 | Spike c: Bumble dongle ↔ phone | blocked | No USB Bluetooth dongle connected. |
 | T-008 | Baseline ADRs | done (#5) | ADR-0002..0005. |
@@ -36,7 +36,7 @@
 |---|---|---|
 | 2026-12-10 | USB Bluetooth dongle (Bumble-compatible HCI USB, e.g. a Realtek/CSR/Broadcom USB adapter) | T-007, Phase 3 L6 |
 | 2026-12-10 | Android phone(s) connected over USB with USB debugging on (none detected) | Phase 4 device runs |
-| 2026-12-10 | Xcode 16.4 has no iOS 18.5 platform (device + simulator) installed — local iOS builds fail with "iOS 18.5 is not installed". Needs go-ahead to install (`xcodebuild -downloadPlatform iOS`, several GB). CI builds iOS fine. | T-005 iOS half, local iOS builds |
+| 2026-12-10 | Xcode 16.4 has no iOS 18.5 platform (device + simulator) installed — local iOS builds fail with "iOS 18.5 is not installed". Needs go-ahead to install (`xcodebuild -downloadPlatform iOS`, several GB). CI builds and runs iOS simulator tests fine, so this no longer blocks anything. | local iOS builds only |
 | 2026-12-10 | iPhone 15 Pro Max is on iOS 27.2.1; Xcode 16.4 (iOS 18.5 SDK) probably cannot deploy to iOS 27 (unverified) — may need a newer Xcode (maintainer decision: it affects other projects). iPhone XS (max iOS 18) should work with Xcode 16.4 once the iOS platform is installed. | real-iPhone runs |
 
 ## Test devices (last checked 2026-12-10)
