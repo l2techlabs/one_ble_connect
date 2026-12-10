@@ -50,7 +50,7 @@ final class ScanFilter {
   final List<DeviceId> deviceIds;
 
   /// Android public address only; `BleNotSupported` where `capabilities.scanFilterAddress` is
-  /// false (D-6). Applied by the OS only.
+  /// false (D-6). Case-insensitive; compared with the device id, which on Android is that address.
   final String? address;
 }
 

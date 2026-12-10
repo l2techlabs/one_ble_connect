@@ -128,7 +128,7 @@ Checked by the harness around **every** scenario on every target, not by one sce
 | scan.nativeFailure | native error → one error event, close | B-SC-6 | F | 2 |
 | scan.unsupportedOption | `legacyOnly`/`phy` where unsupported → `BleNotSupported` | B-SC-8 | F P | 2 · 4 |
 | scan.mode.hint | every `ScanMode` is accepted on both profiles (hint, never an error) | B-SC-8 | F | 2 |
-| scan.advertisement.parse | name, service and solicited UUIDs, manufacturer/service data, tx power, connectable match the peer; `rssi` in −127..+20; `timestamp` within the test window and non-decreasing; `rawBytes` equals the air bytes where `rawAdvertisementBytes`, else `null`; legacy advertisement → `primaryPhy` `le1M` or `unknown`, `secondaryPhy` `unknown` | — | F E P | 2 · 4 |
+| scan.advertisement.parse | name, service and solicited UUIDs, manufacturer/service data, tx power, connectable match the peer; `rssi` in −127..+20; `timestamp` within the test window and non-decreasing; `rawBytes` equals the air bytes where `rawAdvertisementBytes`, else `null`; legacy advertisement → `primaryPhy` `le1M` and `secondaryPhy` `none` (api.md `AdvertisementPhy.none`); where the platform reports no PHYs (iOS, Android < 26) both `unknown` | — | F E P | 2 · 4 |
 | scan.extended | ⚑ `extendedAdvertisingScan` — peer advertises extended → found | — | E P | 5 |
 | scan.iosBackgroundPause | unfiltered foreground scan pauses in background, resumes | B-SC-7 | M | 4 |
 

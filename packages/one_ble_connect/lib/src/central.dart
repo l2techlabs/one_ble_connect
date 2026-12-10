@@ -285,7 +285,7 @@ final class _Matcher {
         for (final MapEntry(:key, :value) in f.serviceData.entries) key: _bytes(value),
       },
       deviceIds = Set.of(f.deviceIds),
-      address = f.address;
+      address = f.address?.toUpperCase();
 
   final List<BleUuid> services;
   final String? name;
@@ -295,6 +295,8 @@ final class _Matcher {
   final Uint8List? mask;
   final Map<BleUuid, Uint8List?> serviceData;
   final Set<DeviceId> deviceIds;
+
+  /// Upper case, as Android expects it natively.
   final String? address;
 
   /// What the bridge can express: no name prefix or device ids, one service data entry (the
@@ -313,8 +315,10 @@ final class _Matcher {
     );
   }
 
-  /// Every condition but [address], which only the OS can check (results carry no address).
+  /// Every condition. [address] is compared with the device id, which on Android (the only
+  /// platform with `scanFilterAddress`) is the public address; case-insensitive.
   bool matches(ScanResult r) {
+    if (address case final x? when r.deviceId.value.toUpperCase() != x) return false;
     final a = r.advertisement;
     if (!services.every(a.serviceUuids.contains)) return false;
     if (name != null && r.name != name) return false;
