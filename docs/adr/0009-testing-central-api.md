@@ -89,3 +89,4 @@ Adopt api.md §10.2. Key choices:
 
 ## Maintainer answers (2026-12-10)
 - Approved as written. Q-a profile set, Q-b determinism defaults and Q-c `FakeErrorKind`: keep as proposed.
+- 2026-12-10 (PR #18): read-only getters and value equality listed in api.md's amendment above §7 approved.

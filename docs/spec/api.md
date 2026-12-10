@@ -628,6 +628,16 @@ enum AdvertiseStopReason { unknown, stopped, timeout, adapterOff, osReset }
 
 ---
 
+**Amendment (maintainer, 2026-12-10, PR #18):** read access is part of the API for these value types:
+`GattPermissions` getters `read`, `write`, `encryptedRead`, `encryptedWrite` and value `==`/`hashCode`;
+`CharacteristicProperties` value `==`/`hashCode`; `AdvertiseData` getters `localName`, `serviceUuids`,
+`manufacturerData`, `serviceData`, `includeTxPower` (they return the caller's collections, since the const
+constructor cannot copy). In the testing package (§10.2), `VirtualAdvertisement`, `VirtualService`,
+`VirtualCharacteristic` and `VirtualDescriptor` expose read-only getters for their constructor parameters,
+and `VirtualAttError` / `FakeCall` have readable `toString`.
+
+---
+
 ## 7. `BleAccessories` — system device picker / pairing UI
 
 ```dart
