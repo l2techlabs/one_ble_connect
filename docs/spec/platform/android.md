@@ -44,9 +44,9 @@ runtime `Build.VERSION.SDK_INT` check and a `capabilities` flag.
 | 37.2 | 17 QPR | `BluetoothGattCallback.onConnectionUpdated` / `BluetoothGattServerCallback.onConnectionUpdated` public [S6][S10] |
 
 Minor levels (36.1, 37.2) cannot be detected by `SDK_INT` alone. Use `Build.VERSION.SDK_INT_FULL`
-(added in API 36): "The major and minor SDK version of the software currently running on this
+(added in API 36 per the reference's HTML attributes; not stated in the page text — UNCONFIRMED): "The major and minor SDK version of the software currently running on this
 hardware device … Between these, Android may also release minor releases where SDK_INT remains
-unchanged" [S53]. Guard it with `SDK_INT >= 36` before reading it.
+unchanged" [S53]. Guard it with `SDK_INT >= 36` before reading it, so an unconfirmed introduction level cannot crash older devices.
 
 ---
 
@@ -94,9 +94,11 @@ Source of each line: [S19]. This is the **central-only default**.
 **Proposed for G1 — minimum app target SDK 31.** The `maxSdkVersion="30"` caps above are device
 levels, so this manifest does not grant the legacy permissions that row 4 of §2.1 (target ≤ 30 on a
 31+ device) needs. Proposal: the plugin supports apps targeting API 31 or higher only, and
-`prepare()` reports a clear configuration error otherwise *(design inference)*. Flutter 3.44 templates
-already target a newer level. Alternative if rejected: document that such apps must lift the caps
-with `tools:remove="android:maxSdkVersion"`. Opt-in, declared by the app itself
+`prepare()` reports a clear configuration error otherwise *(design inference)*. New Flutter 3.44
+apps target a level well above 31 (`flutter.targetSdkVersion`; UNCONFIRMED exact value). Alternative if rejected: document that such apps must lift the caps
+with `tools:remove="android:maxSdkVersion"`.
+
+Opt-in, declared by the app itself
 (not merged by the plugin):
 
 - Peripheral role: `<uses-permission android:name="android.permission.BLUETOOTH_ADVERTISE"/>` [S19].
