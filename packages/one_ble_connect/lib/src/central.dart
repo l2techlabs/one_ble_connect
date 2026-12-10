@@ -53,8 +53,8 @@ final class BleCentral {
   /// not data) or, with `duplicateWindow`, once that long passed since it was last emitted. With a
   /// `duplicateWindow` the OS is asked for every report (iOS coalesces otherwise).
   ///
-  /// Throttle guard (B-SC-5, D-7): where the platform limits scan starts (Android; the core takes
-  /// `capabilities.scanModeHonoured` as the sign, false on iOS) the core counts native scan starts,
+  /// Throttle guard (B-SC-5, D-7): on Android only (the platform that limits scan starts; the core
+  /// reads the platform from the bridge, iOS has no such limit) the core counts native scan starts,
   /// of every scan, in a sliding `throttleGuard.window`. A start that would exceed `maxStarts`
   /// waits until allowed (`wait`: the stream stays open and empty; `timeout` still counts) or fails
   /// with [BleScanThrottled] and its `retryAfter` (`fail`). A zero window turns it off;
@@ -233,9 +233,9 @@ final class _CentralCore {
       await requireLocationServices();
       if (stopped case final f?) await f;
       if (s.ended) return;
-      // B-SC-5: only where the OS limits scan starts (see scan()).
+      // B-SC-5: Android only, the platform that limits scan starts (see scan()).
       final guard = options.throttleGuard;
-      while (caps.scanModeHonoured) {
+      while (platformOf(caps) == 'android') {
         final wait = _throttled(guard);
         if (wait == null) break;
         if (guard.onExceeded == ThrottleAction.fail) throw BleScanThrottled(retryAfter: wait);
@@ -347,8 +347,9 @@ void _check(BleCapabilities caps, List<_Matcher> filters, ScanOptions options) {
     case ScanPhy.all:
       break;
     case ScanPhy.le1M:
-      // Android: setPhy needs extended (non-legacy) scanning, API 26.
-      requireSupported(caps.extendedAdvertisingScan, 'ScanOptions.phy le1M');
+      // PHY selection: Android 26+ (setPhy / setLegacy, the same API as legacyOnly); iOS cannot
+      // choose a PHY, even though it scans extended advertising.
+      requireSupported(caps.legacyOnlyScan, 'ScanOptions.phy le1M');
     case ScanPhy.leCoded:
       requireSupported(caps.codedPhyScan, 'ScanOptions.phy leCoded');
   }

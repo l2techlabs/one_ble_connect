@@ -24,6 +24,9 @@ final class _Platform extends BlePlatform {
   /// Capability overrides (api.md §2.1 names); everything else is true.
   Map<String, bool> caps = {};
 
+  /// PlatformCapabilities.osVersion: `<platform> <version>`.
+  String osVersion = 'android 34';
+
   /// When set, startScan / stopScan complete only when the test completes these.
   Completer<void>? startGate;
   Completer<void>? stopGate;
@@ -52,7 +55,7 @@ final class _Platform extends BlePlatform {
   Future<PlatformCapabilities> getCapabilities() async {
     bool c(String name) => caps[name] ?? true;
     return PlatformCapabilities(
-      osVersion: 'test',
+      osVersion: osVersion,
       central: true,
       peripheral: true,
       requestEnable: true,
@@ -320,7 +323,7 @@ void main() {
         () => central.scan(options: const ScanOptions(phy: ScanPhy.leCoded)),
       ),
       'phy le1M': (
-        'extendedAdvertisingScan',
+        'legacyOnlyScan', // PHY selection needs extended scanning control (false on iOS)
         () => central.scan(options: const ScanOptions(phy: ScanPhy.le1M)),
       ),
       'address': (
@@ -1023,13 +1026,42 @@ void main() {
       });
     });
 
-    test('off where the platform has no scan-start limit (scanModeHonoured false: iOS)', () {
+    test('off on iOS (osVersion "ios …": no scan-start limit)', () {
       run((async) {
-        platform.caps = {'scanModeHonoured': false};
+        platform.osVersion = 'ios 18.2';
         startStop(async, 7);
         expect(nativeStarts(), 7);
       });
     });
+
+    test(
+      'on for Android whatever the other capabilities say (platform word, not scanModeHonoured)',
+      () {
+        run((async) {
+          platform.caps = {'scanModeHonoured': false};
+          startStop(async, 5);
+          final s = listen(central.scan());
+          async.flushMicrotasks();
+          expect(nativeStarts(), 5, reason: 'the 6th waits');
+          unawaited(s.sub.cancel());
+          async.flushMicrotasks();
+        });
+      },
+    );
+
+    test(
+      'phy le1M with extendedAdvertisingScan but no legacyOnlyScan (iOS) → BleNotSupported',
+      () async {
+        platform
+          ..osVersion = 'ios 18.2'
+          ..caps = {'legacyOnlyScan': false, 'codedPhyScan': false};
+        await expectLater(
+          central.scan(options: const ScanOptions(phy: ScanPhy.le1M)),
+          emitsInOrder(<Object>[emitsError(isA<BleNotSupported>()), emitsDone]),
+        );
+        expect(platform.calls.where((x) => x.contains('Scan')), isEmpty);
+      },
+    );
 
     test('cancel while waiting: no native call, the wait timer is gone, slot free', () {
       run((async) {

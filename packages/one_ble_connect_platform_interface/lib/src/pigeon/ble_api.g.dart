@@ -332,7 +332,9 @@ class PlatformCapabilities {
     required this.systemConnectionEvents,
   });
 
-  /// "android 34" / "ios 18.2" — for logs and conformance capability profiles.
+  /// `<platform> <version>`, e.g. "android 34" / "ios 18.2": for logs and conformance capability
+  /// profiles. The core uses the platform word for platform-specific core behaviour (the Android
+  /// scan throttle guard).
   String osVersion;
 
   bool central;

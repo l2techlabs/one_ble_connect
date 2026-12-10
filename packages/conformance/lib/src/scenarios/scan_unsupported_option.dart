@@ -7,9 +7,10 @@ import 'scan_support.dart';
 
 /// scan.unsupportedOption — `legacyOnly` and a non-`all` `phy` where the capability is false fail
 /// `scan()` with `BleNotSupported` as the only event, before any native scan; where it is true the
-/// scan runs (B-SC-8, B-ER-2). `phy: le1M` needs `extendedAdvertisingScan` (PHY selection needs
-/// extended scanning), `leCoded` needs `codedPhyScan`, `legacyOnly` needs `legacyOnlyScan`. F runs
-/// Android 34 (all supported), Android 24 (none) and iOS 18 (`le1M` only).
+/// scan runs (B-SC-8, B-ER-2). `legacyOnly` and `phy: le1M` need `legacyOnlyScan` (choosing
+/// legacy-only or a PHY is the same Android 26+ scan control; iOS has neither, although it scans
+/// extended advertising), `leCoded` needs `codedPhyScan`. F runs Android 34 (all supported),
+/// Android 24 (none) and iOS 18 (none: `le1M` too is `BleNotSupported`).
 final Scenario scanUnsupportedOption = Scenario(
   id: 'scan.unsupportedOption',
   rules: const ['B-SC-8'],
@@ -21,7 +22,7 @@ final Scenario scanUnsupportedOption = Scenario(
       final caps = await BleAdapter.instance.capabilities();
       final cases = <String, (bool, ScanOptions)>{
         'legacyOnly': (caps.legacyOnlyScan, const ScanOptions(legacyOnly: true)),
-        'phy le1M': (caps.extendedAdvertisingScan, const ScanOptions(phy: ScanPhy.le1M)),
+        'phy le1M': (caps.legacyOnlyScan, const ScanOptions(phy: ScanPhy.le1M)),
         'phy leCoded': (caps.codedPhyScan, const ScanOptions(phy: ScanPhy.leCoded)),
       };
       for (final MapEntry(key: what, value: (ok, options)) in cases.entries) {
@@ -48,8 +49,8 @@ final Scenario scanUnsupportedOption = Scenario(
       await check();
       await switchProfile(fake, FakeProfile.ios18);
       await check();
-      expect(supported, 4, reason: 'F: Android 34 all three, iOS 18 le1M');
-      expect(unsupported, 5, reason: 'F: Android 24 all three, iOS 18 legacyOnly and leCoded');
+      expect(supported, 3, reason: 'F: Android 34 all three');
+      expect(unsupported, 6, reason: 'F: Android 24 and iOS 18 all three (iOS le1M included)');
     }
   },
 );

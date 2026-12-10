@@ -430,7 +430,9 @@ struct PlatformPermissionStatus: Hashable, CustomStringConvertible {
 ///
 /// Generated class from Pigeon that represents data sent in messages.
 struct PlatformCapabilities: Hashable, CustomStringConvertible {
-  /// "android 34" / "ios 18.2" — for logs and conformance capability profiles.
+  /// `<platform> <version>`, e.g. "android 34" / "ios 18.2": for logs and conformance capability
+  /// profiles. The core uses the platform word for platform-specific core behaviour (the Android
+  /// scan throttle guard).
   var osVersion: String
   var central: Bool
   var peripheral: Bool
