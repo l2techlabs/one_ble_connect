@@ -14,12 +14,12 @@ Every rule holds on every platform unless a platform note says otherwise. Each r
 - **B-LC-1** [device] Futures complete and stream events arrive on the calling isolate, in the order
   the native side produced them. Native code marshals every OS callback onto one serial queue per
   manager before sending it to Dart.
-- **B-LC-2** [device] Native managers are created on the first call that needs them. Exception (iOS):
+- **B-LC-2** [manual] Native managers are created on the first call that needs them. Exception (iOS):
   after `BleBackground.enableRestoration()`, managers are created with restore ids at plugin
   registration on every later launch. `checkPermissions()` and listening to `states` never create a
   manager; before one exists, `states` reports `unknown` / `unauthorized` from the class-level
   authorization.
-- **B-LC-3** [device] Hot restart or engine detach: native closes every connection, scan,
+- **B-LC-3** [manual] Hot restart or engine detach: native closes every connection, scan,
   advertising set, GATT server, L2CAP channel and pending connect it opened for that engine.
   Restored state (§9) is the only thing a new Dart side inherits.
 - **B-LC-4** [fake] Capabilities are computed once and recomputed each time the adapter reaches
@@ -42,7 +42,7 @@ Every rule holds on every platform unless a platform note says otherwise. Each r
   Misconfiguration (missing `NSBluetoothAlwaysUsageDescription`, a missing manifest permission, app
   target SDK < 31) returns `misconfigured` from `prepare()` and makes every other entry point throw
   `BleMisconfigured`. The check runs before any OS call, so iOS never terminates the app.
-- **B-AD-5** [device] iOS `requestPermissions` creates the manager and completes when authorization
+- **B-AD-5** [manual] iOS `requestPermissions` creates the manager and completes when authorization
   leaves `notDetermined`.
 - **B-AD-6** [fake] Android API 24–30: `prepare()` returns `locationServicesOff` when location services
   are off, and `scan()` fails with `BlePermissionDenied(permissions: ['LOCATION_SERVICES'])` (documented
