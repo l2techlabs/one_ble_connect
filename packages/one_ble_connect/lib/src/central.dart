@@ -112,18 +112,18 @@ final class BleCentral {
   ///
   /// One session per device (B-CN-1): while a session for [id] is open (connecting or connected)
   /// this returns it; concurrent calls share one attempt and the first call's [options] win (the
-  /// later ones are ignored and logged). A session that is disconnecting is waited for, then a new
-  /// attempt starts.
+  /// later ones are ignored and logged). A session that is disconnecting, or whose attempt was
+  /// already cancelled, timed out or ended by power-off, is waited for, then a new attempt starts.
   ///
   /// The attempt, from this call until the link is up, is bounded by [ConnectOptions.timeout]
   /// whatever the reconnect policy (B-CN-3): on timeout the native attempt is cancelled and this
   /// throws [BleTimeout] (`connect`). The MTU request and the discovery are each bounded by
-  /// [ConnectOptions.operationTimeout] ([BleTimeout] `mtu` / `discover`, the link is closed). An MTU
-  /// failure is logged, not fatal; a discovery failure closes the link and is thrown. A link drop
-  /// before this completes throws [BleConnectionFailed] with the native status in `nativeCode`.
-  /// [cancelConnect] makes it throw [BleCancelled] (B-CN-4); the adapter leaving `poweredOn`,
-  /// [BlePoweredOff]. After any failure the session is `closed` and not in [sessions].
-  /// A zero or negative timeout is a [BleInvalidArgument].
+  /// [ConnectOptions.operationTimeout]. An MTU failure or timeout is logged, not fatal (D-23,
+  /// B-Q-2); a discovery failure or timeout ([BleTimeout] `discover`) closes the link and is thrown.
+  /// A link drop before this completes throws [BleConnectionFailed] with the native status in
+  /// `nativeCode`. [cancelConnect] makes it throw [BleCancelled] (B-CN-4); the adapter leaving
+  /// `poweredOn`, [BlePoweredOff]. After any failure the session is `closed` and not in [sessions].
+  /// A zero or negative timeout of a new session is a [BleInvalidArgument].
   Future<BleSession> connect(DeviceId id, {ConnectOptions options = const ConnectOptions()}) =>
       connectSession(id, options);
 

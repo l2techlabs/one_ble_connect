@@ -8,6 +8,7 @@ import 'package:fake_async/fake_async.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:one_ble_connect/one_ble_connect.dart';
+import 'package:one_ble_connect/src/session.dart' show discoveredServices, negotiatedMtu;
 import 'package:one_ble_connect/src/testing_hooks.dart';
 import 'package:one_ble_connect_platform_interface/one_ble_connect_platform_interface.dart';
 
@@ -241,6 +242,67 @@ void main() {
       });
     });
 
+    // S1 (PR #24 review): an attempt whose abort already landed is ending; connect must not join it.
+    for (final teardown in ['cancelConnect', 'disconnect', 'timeout', 'power-off']) {
+      test('connect right after an unawaited $teardown starts a new attempt', () {
+        timed((async) {
+          platform.autoLink = false;
+          final gate = platform.disconnectGate = Completer<void>();
+          final first = _Outcome(
+            central.connect(_a, options: const ConnectOptions(timeout: Duration(seconds: 5))),
+          );
+          async.flushMicrotasks();
+          final firstSession = central.sessions.single;
+          switch (teardown) {
+            case 'cancelConnect':
+              unawaited(central.cancelConnect(_a));
+            case 'disconnect':
+              unawaited(firstSession.disconnect());
+            case 'timeout':
+              async.elapse(const Duration(seconds: 5));
+            case 'power-off':
+              platform.emit(PlatformAdapterState.poweredOff);
+              async.flushMicrotasks(); // the event reaches the core; close waits for the gate
+          }
+          expect(first.done, isFalse, reason: 'aborted, not yet closed');
+          final next = _Outcome(central.connect(_a));
+          async.flushMicrotasks();
+          expect(next.done, isFalse, reason: 'waits for the ending attempt to close');
+          if (teardown == 'power-off') {
+            platform.emit(PlatformAdapterState.poweredOn);
+            async.flushMicrotasks();
+            expect(next.done, isFalse, reason: 'still waits for the ending attempt');
+          }
+          platform.disconnectGate = null;
+          gate.complete();
+          async.flushMicrotasks();
+          expect(first.error, isA<BleException>());
+          expect(firstSession.state, SessionState.closed);
+          expect(platform.count('connect(${_a.value})'), 2, reason: 'a new native attempt');
+          platform.connects[_a.value]!.complete();
+          async.flushMicrotasks();
+          expect(next.value, isNot(same(firstSession)));
+          expect(next.value!.state, SessionState.connected);
+          unawaited(next.value!.disconnect());
+        });
+      });
+    }
+
+    // N2 (PR #24 review): later options are ignored (B-CN-1), so they are not validated either.
+    test('options of a connect to an open session are not validated', () {
+      timed((async) {
+        final s = _Outcome(central.connect(_a));
+        async.flushMicrotasks();
+        final again = _Outcome(
+          central.connect(_a, options: const ConnectOptions(timeout: Duration.zero)),
+        );
+        async.flushMicrotasks();
+        expect(again.error, isNull);
+        expect(again.value, same(s.value));
+        unawaited(s.value!.disconnect());
+      });
+    });
+
     test('sessions lists open sessions, a copy, and drops closed ones', () {
       timed((async) {
         platform.autoLink = false;
@@ -271,6 +333,8 @@ void main() {
           'discoverServices(${_a.value})',
         ]);
         expect(s.value!.state, SessionState.connected);
+        expect(negotiatedMtu(s.value!), 247, reason: 'the reply of the MTU request');
+        expect(discoveredServices(s.value!), isEmpty, reason: 'the discovery result');
         unawaited(s.value!.disconnect());
       });
     });
@@ -371,6 +435,27 @@ void main() {
       });
     });
 
+    // N1 (PR #24 review): once a reply failed with `disconnected`, the operation timer no longer
+    // runs; the drop ends as BleConnectionFailed even in the last 500 ms of operationTimeout.
+    test('a drop shortly before operationTimeout ends as BleConnectionFailed, not BleTimeout', () {
+      timed((async) {
+        platform.discoverGate = Completer<List<PlatformService>>();
+        final s = _Outcome(
+          central.connect(
+            _a,
+            options: const ConnectOptions(operationTimeout: Duration(seconds: 2)),
+          ),
+        );
+        async.elapse(const Duration(milliseconds: 1800));
+        platform.discoverGate!.completeError(_error(PlatformErrorCode.disconnected));
+        async.elapse(const Duration(milliseconds: 300));
+        expect(s.done, isFalse, reason: 'still waiting for the disconnected event');
+        platform.drop(_a.value, code: 0x08);
+        async.flushMicrotasks();
+        expect(s.error, isA<BleConnectionFailed>().having((e) => e.nativeCode, 'code', 0x08));
+      });
+    });
+
     test('an MTU failure is logged with deviceId and error, and connect goes on', () {
       timed((async) {
         final logs = <BleLogRecord>[];
@@ -419,6 +504,8 @@ void main() {
           hasLength(1),
         );
         platform.mtuGate!.complete(247); // a late reply is ignored
+        async.flushMicrotasks();
+        expect(negotiatedMtu(s.value!), 23);
         unawaited(sub.cancel());
         unawaited(s.value!.disconnect());
       });
@@ -459,6 +546,8 @@ void main() {
         async.flushMicrotasks();
         expect(s.value!.state, SessionState.connected);
         expect(platform.calls.where((c) => c.contains(_a.value)), ['connect(${_a.value})']);
+        expect(negotiatedMtu(s.value!), 23);
+        expect(discoveredServices(s.value!), isNull);
         unawaited(s.value!.disconnect());
       });
     });
@@ -547,6 +636,62 @@ void main() {
         unawaited(s.value!.disconnect());
       });
     });
+
+    // S2 (PR #24 review): an abort landing after the last step's reply but before `connected` must
+    // not be lost; cancelConnect / disconnect always end (B-CN-8). The abort is sent k microtasks
+    // after the last reply, for every k up to well past the point where connect has completed.
+    for (final (name, options) in const [
+      ('default options', ConnectOptions()),
+      ('requestMtu: false, discover: false', ConnectOptions(requestMtu: false, discover: false)),
+    ]) {
+      for (final via in ['cancelConnect', 'disconnect']) {
+        test('$via right after the last step always ends ($name)', () {
+          for (var k = 0; k < 30; k++) {
+            timed((async) {
+              resetCore();
+              platform = _Platform();
+              BlePlatform.instance = platform;
+              final gate = options.discover ? Completer<List<PlatformService>>() : null;
+              platform
+                ..discoverGate = gate
+                ..autoLink = gate != null;
+              final c = _Outcome(central.connect(_a, options: options));
+              async.flushMicrotasks();
+              final session = central.sessions.single;
+              if (gate != null) {
+                gate.complete(const []);
+              } else {
+                platform.connects[_a.value]!.complete();
+              }
+              late _Outcome<void> ended;
+              void after(int n) => n == 0
+                  ? ended = _Outcome(
+                      via == 'disconnect' ? session.disconnect() : central.cancelConnect(_a),
+                    )
+                  : scheduleMicrotask(() => after(n - 1));
+              after(k);
+              async.flushMicrotasks();
+              expect(ended.done, isTrue, reason: '$via completes (k=$k)');
+              expect(c.done, isTrue, reason: 'connect completes (k=$k)');
+              if (c.error != null) {
+                expect(c.error, isA<BleCancelled>(), reason: 'k=$k');
+                expect(session.state, SessionState.closed, reason: 'k=$k');
+                expect(central.sessions, isEmpty, reason: 'k=$k');
+              } else {
+                // The abort came after `connected`: cancelConnect is a no-op, disconnect closes.
+                expect(c.value, same(session));
+                expect(
+                  session.state,
+                  via == 'disconnect' ? SessionState.closed : SessionState.connected,
+                  reason: 'k=$k',
+                );
+                unawaited(session.disconnect());
+              }
+            });
+          }
+        });
+      }
+    }
 
     test('a late disconnected event of a cancelled attempt does not fail the next one', () {
       timed((async) {

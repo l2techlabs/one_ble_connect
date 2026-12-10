@@ -20,37 +20,41 @@ final Scenario connectTimeout = Scenario(
     final fake = ctx.fake;
     final id = fake == null ? absent : fakePeer;
     if (fake != null) fakePeerOf(fake).advertising = false;
-    const timeout = Duration(seconds: 2);
-    for (final policy in const <ReconnectPolicy>[
-      ReconnectPolicy.none(),
-      ReconnectPolicy.backoff(),
-      ReconnectPolicy.system(),
-    ]) {
-      final start = ctx.now();
-      await expectLater(
-        BleCentral.instance.connect(
-          id,
-          options: ConnectOptions(timeout: timeout, reconnect: policy),
-        ),
-        throwsA(
-          isA<BleTimeout>()
-              .having((e) => e.operation, 'operation', BleTimeoutOperation.connect)
-              .having((e) => e.after, 'after', timeout),
-        ),
-        reason: '${policy.runtimeType}',
-      );
-      final took = ctx.now().difference(start);
-      if (fake != null) {
-        expect(took, timeout, reason: 'F: exactly at the timeout');
-      } else {
-        expect(took, greaterThanOrEqualTo(timeout));
-        expect(took, lessThanOrEqualTo(timeout + const Duration(seconds: 1)));
+    try {
+      const timeout = Duration(seconds: 2);
+      for (final policy in const <ReconnectPolicy>[
+        ReconnectPolicy.none(),
+        ReconnectPolicy.backoff(),
+        ReconnectPolicy.system(),
+      ]) {
+        final start = ctx.now();
+        await expectLater(
+          BleCentral.instance.connect(
+            id,
+            options: ConnectOptions(timeout: timeout, reconnect: policy),
+          ),
+          throwsA(
+            isA<BleTimeout>()
+                .having((e) => e.operation, 'operation', BleTimeoutOperation.connect)
+                .having((e) => e.after, 'after', timeout),
+          ),
+          reason: '${policy.runtimeType}',
+        );
+        final took = ctx.now().difference(start);
+        if (fake != null) {
+          expect(took, timeout, reason: 'F: exactly at the timeout');
+        } else {
+          expect(took, greaterThanOrEqualTo(timeout));
+          expect(took, lessThanOrEqualTo(timeout + const Duration(seconds: 1)));
+        }
+        expectNoSession('no session after the timeout');
       }
-      expectNoSession('no session after the timeout');
-    }
-    if (fake != null) {
-      expect(nativeCount(fake, 'disconnect'), 3, reason: 'each native attempt was cancelled');
-      fakePeerOf(fake).advertising = true;
+      if (fake != null) {
+        expect(nativeCount(fake, 'disconnect'), 3, reason: 'each native attempt was cancelled');
+      }
+    } finally {
+      // Restored even when a check fails, so later scenarios find the peer advertising.
+      if (fake != null) fakePeerOf(fake).advertising = true;
     }
   },
 );

@@ -42,14 +42,6 @@ final class BleSession {
   int _mtu = 23;
   List<PlatformService>? _services;
 
-  /// The MTU after the post-connect request (23 until one succeeded). For T-212a.
-  @internal
-  int get negotiatedMtu => _mtu;
-
-  /// The raw discovery result of `connect` (null with `discover: false`). For T-208a.
-  @internal
-  List<PlatformService>? get discoveredServices => _services;
-
   /// The state: the current one first to each listener, then every change (B-CN-5). Broadcast.
   /// Completes after `closed`; a listener after that gets `closed`, then done.
   Stream<SessionState> get states => Stream.multi((controller) {
@@ -100,6 +92,14 @@ Future<void> cancelSession(DeviceId id) => _sessions.cancel(id);
 @internal
 List<BleSession> openSessions() => List.unmodifiable(_sessions.open.values);
 
+/// The MTU after the post-connect request of [s] (23 until one succeeded). For T-212a.
+@internal
+int negotiatedMtu(BleSession s) => s._mtu;
+
+/// The raw discovery result of `connect` for [s] (null with `discover: false`). For T-208a.
+@internal
+List<PlatformService>? discoveredServices(BleSession s) => s._services;
+
 /// Back to no sessions: every session is dropped without a native call (the fake or the new
 /// isolate's `initialize` closes native links); a pending `connect` never completes.
 @internal
@@ -123,16 +123,11 @@ final class _Sessions {
       coreLogger.log(l, _category, m, deviceId: s.deviceId, error: error);
 
   Future<BleSession> connect(DeviceId id, ConnectOptions options) async {
-    if (options.timeout <= Duration.zero || options.operationTimeout <= Duration.zero) {
-      throw BleInvalidArgument(
-        message:
-            'ConnectOptions.timeout and operationTimeout must be positive '
-            '(got ${options.timeout}, ${options.operationTimeout})',
-      );
-    }
-    // B-CN-1: one session per device; a disconnecting one is waited for.
+    // B-CN-1: one session per device. A disconnecting one, or a connecting one whose attempt is
+    // already aborted (cancel, disconnect, timeout, power-off), is ending: wait for it.
     for (var s = open[id]; s != null; s = open[id]) {
-      if (s._state == SessionState.disconnecting) {
+      if (s._state == SessionState.disconnecting ||
+          (s._state == SessionState.connecting && s._abort.isCompleted)) {
         await s._closed.future;
         continue;
       }
@@ -140,6 +135,14 @@ final class _Sessions {
         _log(BleLogLevel.info, s, () => 'connect: session already open; these options are ignored');
       }
       return s._attempt;
+    }
+    // Only the options of a new session are used, so only those are checked.
+    if (options.timeout <= Duration.zero || options.operationTimeout <= Duration.zero) {
+      throw BleInvalidArgument(
+        message:
+            'ConnectOptions.timeout and operationTimeout must be positive '
+            '(got ${options.timeout}, ${options.operationTimeout})',
+      );
     }
     final s = open[id] = BleSession._(this, id, options);
     return s._attempt = _connect(s);
@@ -187,6 +190,8 @@ final class _Sessions {
       );
       s._timer?.cancel();
       s._linkUp = true;
+      // TODO(T-207): run the MTU request and the discovery through the session's queue (B-Q-1);
+      // an MTU request that timed out here may still be outstanding natively.
       if (o.requestMtu) {
         try {
           s._mtu = await _step(
@@ -194,10 +199,11 @@ final class _Sessions {
             'requestMtu',
             () => p.requestMtu(id.value, _mtuRequest),
             BleTimeoutOperation.mtu,
+            fatalTimeout: false,
           );
           _log(BleLogLevel.debug, s, () => 'MTU ${s._mtu}');
         } on _Failed catch (f) {
-          // D-23: not fatal.
+          // D-23, B-Q-2: a failure or a timeout is not fatal; the MTU stays 23.
           _log(BleLogLevel.warning, s, () => 'requestMtu failed; connect goes on', error: f.error);
         }
       }
@@ -208,11 +214,16 @@ final class _Sessions {
             'discoverServices',
             () => p.discoverServices(id.value),
             BleTimeoutOperation.discover,
+            fatalTimeout: true,
           );
         } on _Failed catch (f) {
           throw f.error;
         }
       }
+      // An abort that landed after the last reply, before this point, is not lost (B-CN-8).
+      if (s._abort.isCompleted) await s._abort.future;
+      _set(s, SessionState.connected);
+      return s;
     } catch (e) {
       final error = e is BleException ? e : _map(s, 'connect', e, null, null);
       s._timer?.cancel();
@@ -222,54 +233,52 @@ final class _Sessions {
       _close(s);
       throw error;
     }
-    _set(s, SessionState.connected);
-    return s;
   }
 
   /// The MTU request or the discovery of the attempt, bounded by `operationTimeout` (D-20). A
-  /// native failure is a [_Failed]; a drop is a [BleConnectionFailed] (B-CN-2, B-CN-3).
+  /// native failure is a [_Failed]; a drop is a [BleConnectionFailed] (B-CN-2, B-CN-3). A timeout
+  /// aborts the attempt when [fatalTimeout], else it is a [_Failed] too (B-Q-2: `requestMtu`).
+  /// No timer outlives it.
   Future<T> _step<T>(
     BleSession s,
     String operation,
     Future<T> Function() call,
-    BleTimeoutOperation op,
-  ) {
+    BleTimeoutOperation op, {
+    required bool fatalTimeout,
+  }) async {
     final after = s._options.operationTimeout;
-    final f = Future.sync(call).catchError((Object e) {
-      final error = _linkError(s, _map(s, operation, e, op, after));
-      if (error is! BleConnectionFailed) throw _Failed(error);
-      // The link dropped: the `disconnected` event carries the native status (B-CN-3). Native
-      // sends it first; should the reply still win the race to Dart, wait a moment for it.
-      final grace = Timer(_dropGrace, () => _abort(s, error));
-      return s._abort.future.whenComplete(grace.cancel);
-    });
-    return _race(
-      s,
-      f,
-      after: after,
-      onTimeout: () => BleTimeout(
+    final timedOut = Completer<Never>()..future.ignore();
+    final timer = Timer(after, () {
+      final error = BleTimeout(
         operation: op,
         after: after,
         message: '$operation of ${s.deviceId.value} timed out after $after',
-      ),
-    );
-  }
-
-  /// [f], unless the attempt is aborted first; with [after], the attempt is aborted with
-  /// [onTimeout] when [f] takes longer. No timer outlives it.
-  Future<T> _race<T>(
-    BleSession s,
-    Future<T> f, {
-    Duration? after,
-    BleException Function()? onTimeout,
-  }) async {
-    final timer = after == null ? null : Timer(after, () => _abort(s, onTimeout!()));
+      );
+      if (fatalTimeout) {
+        _abort(s, error);
+      } else {
+        timedOut.completeError(_Failed(error));
+      }
+    });
+    final f = Future.sync(call).catchError((Object e) {
+      final error = _linkError(s, _map(s, operation, e, op, after));
+      if (error is! BleConnectionFailed) throw _Failed(error);
+      // The link dropped: from now on the drop decides, not the timeout (B-CN-3). The
+      // `disconnected` event carries the native status. Native sends it first; should the reply
+      // still win the race to Dart, wait a moment for it.
+      timer.cancel();
+      final grace = Timer(_dropGrace, () => _abort(s, error));
+      return s._abort.future.whenComplete(grace.cancel);
+    });
     try {
-      return await Future.any([f, s._abort.future]);
+      return await _race(s, Future.any([f, timedOut.future]));
     } finally {
-      timer?.cancel();
+      timer.cancel();
     }
   }
+
+  /// [f], unless the attempt is aborted first.
+  Future<T> _race<T>(BleSession s, Future<T> f) => Future.any([f, s._abort.future]);
 
   void _abort(BleSession s, BleException error) {
     if (s._state != SessionState.connecting || s._abort.isCompleted) return;
