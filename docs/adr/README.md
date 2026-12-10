@@ -14,3 +14,4 @@ One page each: context, decision, consequences. Numbered in order; never renumbe
 | 0008 | Helpers library public API | accepted |
 | 0009 | Testing package public API, central side | accepted |
 | 0010 | Testing package: peripheral role, L2CAP, background, accessory fakes | planned (before T-215b) |
+| 0011 | systemConnectionEvents: one filter at a time; Android ignores services | accepted |

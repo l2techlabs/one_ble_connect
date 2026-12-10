@@ -1806,7 +1806,8 @@ class BleHostApi {
 
   /// Registers for OS connect / disconnect events of devices that offer one of [serviceUuids] or
   /// have one of [deviceIds]; events arrive on systemConnectionEvents. Android ignores
-  /// [serviceUuids] (CDM events are per associated device). The core has one filter at a time
+  /// [serviceUuids] (CDM events are per associated device); with [deviceIds] empty it reports
+  /// every CDM-associated device of the app. The core has one filter at a time
   /// (B-CN-11): it never calls start while registered (it stops first), and calls start and stop
   /// one at a time. When the radio goes off, native may drop the registration (iOS does); the core
   /// then calls stopSystemConnectionEvents best-effort without waiting, so stop must succeed (or
