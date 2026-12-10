@@ -9,3 +9,4 @@ One page each: context, decision, consequences. Numbered in order; never renumbe
 | 0003 | Toolchain and minimum OS versions | accepted |
 | 0004 | Dependency policy | accepted |
 | 0005 | Independent test peer on Bumble | accepted; dongle route pending |
+| 0006 | Clean-room methods: duplicate-code scan, migration guides | accepted |

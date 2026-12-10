@@ -1,6 +1,6 @@
 # one_ble_connect — Behaviour contract
 
-Status: **draft v2 for G1** · Task: T-103 · Companion to `api.md`.
+Status: **approved at G1 (2026-12-10)** · Task: T-103 · Companion to `api.md`.
 
 Every rule holds on every platform unless a platform note says otherwise. Each rule has an id
 (`B-…`) for conformance scenarios and tests. Tags: **[fake]** checkable against the fake backend
@@ -80,8 +80,9 @@ Every rule holds on every platform unless a platform note says otherwise. Each r
   with the discovery error and closes the link.
 - **B-CN-3** [fake] The initial attempt always uses `ConnectOptions.timeout`, whatever the reconnect
   policy (Android first attempt uses a direct connect). On timeout the core cancels the native
-  attempt and throws `BleTimeout(connect)`. Time in the OS connection queue counts. A link-level
-  failure throws `BleConnectionFailed` with `nativeCode`.
+  attempt and throws `BleTimeout(connect)`. Time in the OS connection queue counts. Any link drop
+  before `connect()` completes (including during MTU or discovery) throws `BleConnectionFailed`
+  with `nativeCode`.
 - **B-CN-4** [fake] `cancelConnect(id)` makes the pending `connect(id)` throw `BleCancelled` and
   cancels the native attempt. During `reconnecting`, use `disconnect()` instead.
 - **B-CN-5** [fake] States: `connecting → connected → disconnecting → closed`, and
@@ -202,7 +203,8 @@ Every rule holds on every platform unless a platform note says otherwise. Each r
   `maxUpdateLength` throws `BleInvalidArgument`.
 - **B-PS-6** [fake] Before calling the OS, iOS rejects with `BleNotSupported`: advertise fields other
   than local name and service UUIDs, any non-null `AdvertiseOptions` field it cannot honour, a scan
-  response, a second advertising set, reserved services, and descriptors other than 0x2901/0x2904.
+  response, a second advertising set, reserved services, and descriptors other than 0x2901/0x2904. `AdvertiseOptions.timeout` is
+  honoured on iOS by a core timer (stop → `stopped(timeout)`).
 - **B-PS-7** [fake] `AdvertisingSet.stop()` is idempotent; `stopped` completes exactly once with the
   reason. No automatic restart.
 

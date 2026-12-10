@@ -2,8 +2,8 @@
 
 > Read first, update last. Updated after **every merged task**.
 
-**Stage:** 1 (Android + iOS) · **Phase:** 1 — Specs (Phase 0 done except T-007, blocked on dongle) · **Last updated:** 2026-12-10
-**Next action:** Gate G1 — maintainer reviews the API (docs/spec/api.md), behaviour (behavior.md), conformance list and the decisions (api.md §13 D-1..D-24, conformance.md "Questions for G1"). Phase 2 starts after approval.
+**Stage:** 1 (Android + iOS) · **Phase:** 2 — Pure-Dart core (G1 approved 2026-12-10) · **Last updated:** 2026-12-10
+**Next action:** Phase 2 — T-201a (platform interface, central/session/GATT). G1 approved 2026-12-10.
 `main` is protected: both `verify` checks required.
 
 | PR | Task | State |
@@ -14,8 +14,9 @@
 | #6 | T-005 spike a | merged |
 | #7 #8 | T-101, T-102 studies | merged |
 | #10 | T-103 API + behaviour spec (draft for G1) | merged |
-| #11 | T-105 conformance list | merging |
-| #12 | T-106 task breakdown (105 tasks) | merging |
+| #11 | T-105 conformance list | merged |
+| #12 | T-106 task breakdown (105 tasks) | merged |
+| #13 | T-107 G1 approval record | open |
 
 ## Phase 0 tasks
 
