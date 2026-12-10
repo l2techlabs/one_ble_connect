@@ -1601,9 +1601,6 @@ protocol BleHostApi {
   func requestPermissions(roles: [PlatformRole], scanForLocation: Bool) async throws -> PlatformPermissionStatus
   func requestEnable() async throws -> Bool
   func openSettings(page: PlatformSettingsPage) async throws
-  /// Minimum level of the records native sends on nativeLogs: 0 trace, 1 debug, 2 info,
-  /// 3 warning, 4 error, 5 off (BleLogLevel.index). The core sends it after initialize and on
-  /// every change of BleAdapter.logLevel.
   func setNativeLogLevel(level: Int64) async throws
   /// Completes when the OS accepted the start request. Later failures (e.g. Android onScanFailed)
   /// arrive as a PlatformScanEvent with [scanId] and an error.
@@ -1763,9 +1760,6 @@ class BleHostApiSetup {
     } else {
       openSettingsChannel.setMessageHandler(nil)
     }
-    /// Minimum level of the records native sends on nativeLogs: 0 trace, 1 debug, 2 info,
-    /// 3 warning, 4 error, 5 off (BleLogLevel.index). The core sends it after initialize and on
-    /// every change of BleAdapter.logLevel.
     let setNativeLogLevelChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.one_ble_connect_platform_interface.BleHostApi.setNativeLogLevel\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
       setNativeLogLevelChannel.setMessageHandler { message, reply in

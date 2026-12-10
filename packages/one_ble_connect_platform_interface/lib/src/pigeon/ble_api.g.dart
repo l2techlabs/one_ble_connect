@@ -1692,9 +1692,6 @@ class BleHostApi {
     _extractReplyValueOrThrow(pigeonVar_replyList, pigeonVar_channelName, isNullValid: true);
   }
 
-  /// Minimum level of the records native sends on nativeLogs: 0 trace, 1 debug, 2 info,
-  /// 3 warning, 4 error, 5 off (BleLogLevel.index). The core sends it after initialize and on
-  /// every change of BleAdapter.logLevel.
   Future<void> setNativeLogLevel(int level) async {
     final pigeonVar_channelName =
         'dev.flutter.pigeon.one_ble_connect_platform_interface.BleHostApi.setNativeLogLevel$pigeonVar_messageChannelSuffix';

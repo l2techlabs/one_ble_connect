@@ -6,8 +6,7 @@ import '../scenario.dart';
 
 /// adapter.requestEnable — Android: system dialog, `true` if on afterwards; iOS → `BleNotSupported`
 /// (B-ER-2). F runs both: the iOS profile, then the Android profile with the dialog accepted and
-/// refused. On P only the `BleNotSupported` branch is automated; where the device reports
-/// `requestEnable`, the dialog is M and P asserts nothing.
+/// refused. On P only the iOS branch is automated; the Android dialog is M.
 final Scenario adapterRequestEnable = Scenario(
   id: 'adapter.requestEnable',
   rules: const ['B-ER-2'],
@@ -16,8 +15,7 @@ final Scenario adapterRequestEnable = Scenario(
     final adapter = BleAdapter.instance;
     final fake = ctx.fake;
     if (fake == null) {
-      // A phone that can show the dialog (Android): the dialog is a manual check (M).
-      if ((await adapter.capabilities()).requestEnable) return;
+      expect((await adapter.capabilities()).requestEnable, isFalse, reason: 'P runs on iOS');
       await expectLater(adapter.requestEnable(), throwsA(isA<BleNotSupported>()));
       return;
     }

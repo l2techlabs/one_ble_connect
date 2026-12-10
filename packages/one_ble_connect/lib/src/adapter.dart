@@ -27,9 +27,6 @@ final class BleAdapter {
 
   /// The radio state: the current state first to each listener, then every change, without
   /// repeats (B-AD-1). Broadcast. iOS `resetting` is reported as `unknown`.
-  ///
-  /// If initialization fails, each listener waiting for its first state gets that error once
-  /// and stays subscribed; the next listener (or any other call) retries initialization.
   Stream<AdapterState> get states {
     final core = _core;
     return Stream.multi((controller) {
@@ -46,14 +43,9 @@ final class BleAdapter {
         emit(s);
       } else {
         unawaited(
-          core.ready().then<void>(
-            (_) {
-              if (core.state case final s?) emit(s);
-            },
-            onError: (Object e, StackTrace st) {
-              if (!controller.isClosed) controller.addError(e, st);
-            },
-          ),
+          core.ready().then<void>((_) {
+            if (core.state case final s?) emit(s);
+          }, onError: controller.addError),
         );
       }
     }, isBroadcast: true);
@@ -70,8 +62,7 @@ final class BleAdapter {
   Future<BleCapabilities> capabilities() => _core.capabilities();
 
   /// Android: system "turn on Bluetooth" dialog; true if on afterwards.
-  /// iOS: [BleNotSupported], before any native call of that operation (B-ER-2).
-  /// There is no enable()/disable().
+  /// iOS: [BleNotSupported], before any platform call (B-ER-2). There is no enable()/disable().
   Future<bool> requestEnable() async {
     final core = _core;
     requireSupported((await core.capabilities()).requestEnable, 'requestEnable');
@@ -157,23 +148,7 @@ final class _AdapterCore {
   StreamSubscription<PlatformLogRecord>? _logsSub;
   bool _disposed = false;
 
-  /// Initializes once. The future is stored before anything runs, so a synchronous throw from
-  /// the platform cannot leave a failed future cached; a failure clears it for the next use.
-  Future<BlePlatform> ready() {
-    if (_ready case final r?) return r;
-    final done = Completer<BlePlatform>();
-    final r = _ready = done.future;
-    unawaited(
-      _start().then(
-        done.complete,
-        onError: (Object e, StackTrace st) {
-          if (identical(_ready, r)) _ready = null;
-          done.completeError(e, st);
-        },
-      ),
-    );
-    return r;
-  }
+  Future<BlePlatform> ready() => _ready ??= _start();
 
   Future<BlePlatform> _start() async {
     final p = BlePlatform.instance;
@@ -182,16 +157,7 @@ final class _AdapterCore {
       if (_disposed) return p;
       _platform = p;
       pushLogLevel();
-      // The native log channel ending (engine detach) stops forwarding only.
-      _logsSub = p.nativeLogs.listen(
-        _nativeLog,
-        onError: (Object e) => coreLogger.log(
-          BleLogLevel.warning,
-          _category,
-          () => 'native log stream failed',
-          error: e,
-        ),
-      );
+      _logsSub = p.nativeLogs.listen(_nativeLog, onError: (Object _) {});
       _statesSub = p.adapterStates.listen(
         (s) => _set(AdapterState.values.byName(s.name)),
         onError: (Object e) => coreLogger.log(
@@ -205,6 +171,7 @@ final class _AdapterCore {
       if (state == null) _set(AdapterState.values.byName(s.name)); // else an event is newer
       return p;
     } catch (e) {
+      _ready = null;
       _platform = null;
       unawaited(_cancelSubscriptions());
       throw toBleException(e, const ErrorContext(operation: 'initialize'));

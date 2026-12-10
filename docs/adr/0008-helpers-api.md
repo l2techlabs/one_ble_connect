@@ -78,3 +78,8 @@ Adopt api.md §10.1. Key choices:
 - Q-b: parse the publicly documented frame layout, class named `AppleProximityBeacon`; docs mention
   iBeacon only descriptively.
 - Q-c: all ten codecs stay in scope.
+- 2026-12-10 Q-a result (T-217 step 1): the SIG assigned-numbers YAML files (bitbucket.org/bluetooth-SIG/public)
+  carry the notice "This document is proprietary to Bluetooth SIG … The furnishing of this document does not
+  grant any license to any intellectual property of Bluetooth SIG or its members", and bluetooth.com's terms
+  give non-members only an evaluation licence. No redistribution right → fallback applies: `sigName` covers
+  only the UUIDs in `BleUuids`, with names written by hand; no generated table.
