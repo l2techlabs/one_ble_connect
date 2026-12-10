@@ -11,9 +11,7 @@ environment:
 dependencies:
   flutter:
     sdk: flutter
-  one_ble_connect_platform_interface: 1.0.0-alpha.0
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
-  one_ble_connect_testing: 1.0.0-alpha.0
