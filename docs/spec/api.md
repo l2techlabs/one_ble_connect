@@ -7,7 +7,8 @@ This is the contract for `package:one_ble_connect`. **G1 approves §0–§9 and 
 library and the testing package (§10) are specified in their Phase 2 task files.
 
 **Notation.** Declarations only, no bodies. Unless shown otherwise, classes are `final` with private
-constructors (apps never construct them), getters are read-only, and every named parameter shown
+constructors (apps never construct them) — except the `BleException` subtypes, which have public
+`const` constructors so the testing package and app tests can create them. Getters are read-only, and every named parameter shown
 without `required` has the default shown. Decisions for the maintainer are **[D-n]** (§13).
 
 Changes from PLAN Appendix A: `prepare()` moved to `BleAdapter`; `scan(filters: [...])` takes a list;
@@ -32,7 +33,10 @@ Changes from PLAN Appendix A: `prepare()` moved to `BleAdapter`; `scan(filters: 
    H-1 `ScanOptions.mode` (iOS chooses its own duty cycle); H-2 the `desired` value of
    `requestMtu` (the OS negotiates; the call returns the real MTU); H-3 `ConnectOptions.requestMtu`
    (no request where the OS negotiates automatically); H-4 `requestConnectionPriority` on Android
-   (accepted, the OS decides). `capabilities` reports whether each is honoured. Everything else is a
+   (accepted, the OS decides); H-5 *platform-scoped parameters*, ignored on other platforms:
+   `AccessoryRequest.optionalServices` (Web only), `AccessoryRequest.displayName` (iOS only),
+   `requestPermissions/prepare(scanForLocation)` (Android only), `openSettings(page: location)`
+   (Android only; elsewhere opens the app page). `capabilities` reports whether H-1..H-4 are honoured. Everything else is a
    requirement and throws `BleNotSupported` when it cannot be met. **[D-5]**
 7. **Bytes:** outputs are `Uint8List`; inputs accept `List<int>` and are copied.
 8. **Per-session operation queue.** GATT operations on one session run one at a time, in order.
@@ -362,7 +366,7 @@ enum SessionState { connecting, connected, reconnecting, disconnecting, closed }
 enum WriteType { withResponse, withoutResponse }
 enum SubscribeMode { auto, notify, indicate }
 enum ConnectionPriority { balanced, high, lowPower }
-enum BlePhy { le1M, le2M, leCoded }
+enum BlePhy { unknown, le1M, le2M, leCoded } // unknown: output only (e.g. newer PHYs); as input → BleInvalidArgument
 enum CodedPhyOption { noPreference, s2, s8 }
 enum BondState { unknown, none, bonding, bonded }
 
@@ -506,7 +510,7 @@ final class BlePeripheral {
   Future<L2capServer> publishL2cap({bool secure = true});
 }
 
-enum PeripheralServerState { active, reset }
+enum PeripheralServerState { unknown, active, reset }
 
 final class GattServiceDefinition {
   GattServiceDefinition({
@@ -521,7 +525,7 @@ final class GattCharacteristicDefinition {
     required BleUuid uuid,
     required CharacteristicProperties properties,
     required GattPermissions permissions,
-    List<int>? staticValue,           // read-only, answered by the OS; no read requests
+    List<int>? staticValue,           // read-only; answered without read requests (iOS: by the OS, Android: by the core)
     List<GattDescriptorDefinition> descriptors = const [],
   });
 }
@@ -618,7 +622,7 @@ final class AdvertisingSet {
   Future<void> stop();                     // idempotent
   Future<void> update(AdvertiseData data, {AdvertiseData? scanResponse});
 }
-enum AdvertiseStopReason { stopped, timeout, adapterOff, osReset }
+enum AdvertiseStopReason { unknown, stopped, timeout, adapterOff, osReset }
 ```
 
 ---
@@ -629,7 +633,8 @@ enum AdvertiseStopReason { stopped, timeout, adapterOff, osReset }
 final class BleAccessories {
   static BleAccessories get instance;
   /// Android 26+: CompanionDeviceManager. iOS 18+: AccessorySetupKit. Web: requestDevice
-  /// (the only way to find devices there). Returns null if the user cancels.
+  /// (the only way to find devices there; must be called from a user gesture).
+  /// Returns null if the user cancels.
   Future<PairedAccessory?> pick(AccessoryRequest request);
   Future<List<PairedAccessory>> list();
   Future<void> remove(PairedAccessory accessory);
@@ -777,7 +782,7 @@ clearing the GATT cache (no public API), Bluetooth Classic transport.
 | D-2 | Location on Android | `BLUETOOTH_SCAN` merged with `neverForLocation`. Apps needing location-derived scans pass `scanForLocation: true` and override the manifest (documented). |
 | D-3 | Bluetooth on/off | No `enable()`/`disable()`; only `requestEnable()` (Android dialog). |
 | D-4 | MTU | `requestMtu()` returns the negotiated value. Android requests 517 after connect by default. iOS returns the current MTU. |
-| D-5 | Hints | Exactly H-1..H-4 (§0.6) may be ignored silently; everything else throws `BleNotSupported`. |
+| D-5 | Hints | Exactly H-1..H-5 (§0.6) may be ignored silently; everything else throws `BleNotSupported`. |
 | D-6 | Device filter / identity | `ScanFilter.deviceIds` is portable; `address` is Android-only. `DeviceId` stays opaque (no address type in 1.0). |
 | D-7 | Android scan throttle | Guard on: 5 starts / 30 s, action `wait`. |
 | D-8 | Dart-side filtering | Native filters where available, the rest in Dart. iOS background: every filter must contain a service UUID (other conditions still applied in Dart); filters without one throw. |

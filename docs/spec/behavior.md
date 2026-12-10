@@ -35,7 +35,8 @@ Every rule holds on every platform unless a platform note says otherwise. Each r
 - **B-AD-3** [fake] When the adapter leaves `poweredOn`:
   scans emit `BlePoweredOff` and close; sessions with `ReconnectPolicy.none` go to `closed`;
   `backoff` and `system` sessions go to `reconnecting` and resume attempts once `poweredOn` returns;
-  advertising sets complete `stopped` with `adapterOff`; `serverStates` emits `reset`;
+  advertising sets complete `stopped` with `adapterOff`; `serverStates` emits `reset` and all added
+  services are cleared (the app re-adds them after `active`);
   L2CAP channels close.
 - **B-AD-4** [fake] `prepare()` returns a `BleReadiness` and never throws for expected states.
   Misconfiguration (missing `NSBluetoothAlwaysUsageDescription`, a missing manifest permission, app
@@ -44,7 +45,8 @@ Every rule holds on every platform unless a platform note says otherwise. Each r
 - **B-AD-5** [device] iOS `requestPermissions` creates the manager and completes when authorization
   leaves `notDetermined`.
 - **B-AD-6** [fake] Android API 24–30: `prepare()` returns `locationServicesOff` when location services
-  are off, and `scan()` fails with `BlePermissionDenied(permissions: ['LOCATION_SERVICES'])`.
+  are off, and `scan()` fails with `BlePermissionDenied(permissions: ['LOCATION_SERVICES'])` (documented
+  pseudo-permission name). The same applies on Android 31+ when `scanForLocation` is true.
 
 ## 3. Scanning
 
@@ -101,11 +103,14 @@ Every rule holds on every platform unless a platform note says otherwise. Each r
 
 - **B-Q-1** [fake] GATT operations (read, write, descriptor ops, CCCD writes, MTU, RSSI, PHY, priority,
   reliable-write steps, bond) run one at a time, FIFO in call order.
-- **B-Q-2** [fake] Each operation has a timeout (`ConnectOptions.operationTimeout`, per-call override).
-  **On timeout the session disconnects**: the timed-out op fails with `BleTimeout`, queued ops with
-  `BleDisconnected`, then the reconnect policy applies. Reason: neither Android (one outstanding GATT
-  op, late callbacks) nor iOS (callbacks carry no request id) can safely start the next op while the
-  late one may still complete. [D-20]
+- **B-Q-2** [fake] Each GATT operation has a timeout (`ConnectOptions.operationTimeout`, per-call
+  override). For `writeLarge` and `reliableWrite` the timeout applies to each chunk / step, not the
+  whole. **On a GATT operation timeout the session disconnects**: the timed-out op fails with
+  `BleTimeout`, queued ops with `BleDisconnected`, then the reconnect policy applies. Reason: neither
+  Android (one outstanding GATT op, late callbacks) nor iOS (callbacks carry no request id) can safely
+  start the next op while the late one may still complete. **Exceptions** — these fail only the call
+  with `BleTimeout` and keep the session: `requestMtu` (also non-fatal inside `connect`, D-23) and
+  `bond` (no GATT callback is pending). [D-20]
 - **B-Q-3** [fake] An operation that fails (not by timeout) never blocks the queue.
 - **B-Q-4** [fake] On disconnect the running and all queued operations fail with `BleDisconnected`,
   in order.
@@ -168,7 +173,7 @@ Every rule holds on every platform unless a platform note says otherwise. Each r
 
 ## 8. Security
 - **B-SE-1** [fake] Android `bond()` completes on bonded; fails with `BleGattError(isSecurity: true)`
-  when bonding falls back to none; `BleTimeout(bond)` after its timeout. Pairing UI is the OS's.
+  (status `insufficientAuthentication`, documented) when bonding falls back to none; `BleTimeout(bond)` after its timeout. Pairing UI is the OS's.
 - **B-SE-2** [fake] Insufficient authentication/encryption errors surface as
   `BleGattError(isSecurity: true)`; the core does not retry them.
 
