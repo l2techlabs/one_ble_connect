@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter_test/flutter_test.dart';
 import 'package:one_ble_connect/one_ble_connect.dart';
 import 'package:one_ble_connect_testing/one_ble_connect_testing.dart';
 
@@ -18,4 +19,20 @@ Future<void> useProfile(FakeBle fake, FakeProfile profile) async {
     ..nativeAdapterState = AdapterState.poweredOff
     ..nativeAdapterState = AdapterState.poweredOn;
   await Future<void>.delayed(Duration.zero);
+}
+
+/// Polls [condition] every 10 ms until it holds; a [TestFailure] naming [reason] after [timeout]
+/// (counted in polls, so it holds on fake time too).
+Future<void> pollUntil(
+  bool Function() condition, {
+  required String reason,
+  Duration timeout = const Duration(seconds: 5),
+}) async {
+  const step = Duration(milliseconds: 10);
+  var waited = Duration.zero;
+  while (!condition()) {
+    if (waited >= timeout) throw TestFailure('Timed out after $timeout: $reason');
+    await Future<void>.delayed(step);
+    waited += step;
+  }
 }

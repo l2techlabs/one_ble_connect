@@ -100,7 +100,7 @@ Scenario groups: `docs/spec/conformance.md`.
 | Request enable (`adapter.requestEnable`) | 🟩 | ⬜ | ➖ |
 | Scan with filters (`scan`) | 🟩 (every F scan scenario) | ⬜ | ⬜ (address filter ➖) |
 | Extended-advertising scan (`scan.extended`) | — | ⬜ | ⬜ (automatic) |
-| System devices and connection events (`central`) | 🟩 (T-206b in review: `central.sessions`, `systemConnected`, `knownDevices`, `systemConnectionEvents`) | ⬜ (events: CDM only) | ⬜ |
+| System devices and connection events (`central`) | 🟩 (T-206b in review: `central.sessions`, `systemConnected`, `knownDevices`, `systemConnectionEvents`, `systemConnectionEvents.oneFilter`) | ⬜ (events: CDM only) | ⬜ |
 | Connect, multi-device (`connect`) | 🟨 (11 F scenarios, T-206a; `peerDisconnect`, `multi` with T-207) | ⬜ | ⬜ |
 | Reconnect policies (`reconnect`) | ⬜ | ⬜ | ⬜ |
 | Operation queue (`queue`) | ⬜ | ⬜ | ⬜ |

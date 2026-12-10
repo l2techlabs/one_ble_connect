@@ -204,7 +204,8 @@ BleCapabilities capabilitiesFromPlatform(PlatformCapabilities p) {
 final Expando<String> _platforms = Expando('platform');
 
 /// Internal: the platform word of the bridge's `osVersion` ("android", "ios") these capabilities
-/// came from, for platform-specific core behaviour (e.g. the Android scan throttle guard):
+/// came from, for platform-specific core behaviour (the Android scan throttle guard, the iOS
+/// empty-`withServices` check of `systemConnectedDevices`):
 /// trimmed, lower case, up to the first whitespace ("Android 34" → "android", "android-34" →
 /// "android-34"). Not part of the public API; empty for capabilities not built from the bridge.
 @internal

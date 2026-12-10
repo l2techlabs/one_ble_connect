@@ -35,7 +35,8 @@ Every rule holds on every platform unless a platform note says otherwise. Each r
 - **B-AD-3** [fake] When the adapter leaves `poweredOn`:
   scans emit `BlePoweredOff` and close; sessions with `ReconnectPolicy.none` go to `closed`;
   `backoff` and `system` sessions go to `reconnecting` and resume attempts once `poweredOn` returns;
-  advertising sets complete `stopped` with `adapterOff`; `serverStates` emits `reset` and all added
+  `systemConnectionEvents` streams emit `BlePoweredOff` and close (the core sends the native stop
+  best-effort, without waiting for it); advertising sets complete `stopped` with `adapterOff`; `serverStates` emits `reset` and all added
   services are cleared (the app re-adds them after `active`);
   L2CAP channels close.
 - **B-AD-4** [fake] `prepare()` returns a `BleReadiness` and never throws for expected states.
@@ -100,6 +101,11 @@ Every rule holds on every platform unless a platform note says otherwise. Each r
   `closed`.
 - **B-CN-9** [device] Android: every `BluetoothGatt` is `close()`d exactly once.
 - **B-CN-10** [fake] Sessions are independent: one session's failure never affects another's queue.
+- **B-CN-11** [fake] `systemConnectionEvents` has one filter at a time (approved by the maintainer
+  2026-12-10). Calls with the same filter (the same set of services and the same set of ids) share
+  one native registration: the first listen starts it, the last cancel stops it. A call with another
+  filter while one is active emits `BleInvalidState`, then closes, without a native call. A call
+  with neither services nor ids emits `BleInvalidArgument`, then closes, without a native call.
 
 ## 5. Operation queue (per session)
 

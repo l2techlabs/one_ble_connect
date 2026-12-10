@@ -13,14 +13,15 @@ final Scenario centralKnownDevices = Scenario(
   run: (ctx) async {
     final central = BleCentral.instance;
     final id = await peerId(ctx); // off F a scan: the peer was seen
-    // Ids no OS knows: an iOS-style UUID and an Android address never seen.
+    // An id no OS knows (an iOS-style UUID; not an Android address). An unknown but valid
+    // Android address is not used: android.md §3.5: getRemoteDevice returns a device for any
+    // valid address, so whether knownDevices leaves it out is left to the Android task (T-503).
     const unknown = DeviceId('00000000-0000-4000-8000-0000000000ff');
-    const unknownAddress = DeviceId('02:0B:C0:00:00:FF');
     final scanning = <bool>[];
     final sub = central.isScanning.listen(scanning.add);
     try {
       ctx.fake?.clearCalls();
-      final known = await central.knownDevices([id, unknown, unknownAddress]);
+      final known = await central.knownDevices([id, unknown]);
       expect(known.map((d) => d.id), [id], reason: 'only the peer');
       await Future<void>.delayed(Duration.zero);
       expect(scanning, everyElement(isFalse), reason: 'no scan starts');

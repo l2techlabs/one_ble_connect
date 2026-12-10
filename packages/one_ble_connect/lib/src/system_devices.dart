@@ -57,82 +57,111 @@ Future<List<BleDevice>> _devices(
 
 _SystemEvents _events = _SystemEvents();
 
-/// `BleCentral.systemConnectionEvents`.
+/// `BleCentral.systemConnectionEvents`: a broadcast stream per call (api.md §0 rule 3). Its first
+/// listen joins the registration, its last cancel leaves it.
 @internal
 Stream<SystemConnectionEvent> systemEvents(List<BleUuid> services, List<DeviceId> ids) {
   // Copied now: later changes to the lists must not reach the registration.
   final s = {for (final u in services) u.value};
   final i = {for (final id in ids) id.value};
-  final core = _events;
-  _Listener? listener;
-  late final StreamController<SystemConnectionEvent> controller;
-  controller = StreamController<SystemConnectionEvent>(
-    onListen: () => listener = core.listen(controller, s, i),
-    onCancel: () => listener == null ? null : core.end(listener!),
+  late final _Call call;
+  // Not closed on cancel, so the stream can be listened to again; the core closes it on an error
+  // and on resetCore.
+  // ignore: close_sinks
+  final controller = StreamController<SystemConnectionEvent>.broadcast(
+    onListen: () => _events.listen(call),
+    onCancel: () => call.core?.end(call),
   );
+  call = _Call(controller, s, i);
   return controller.stream;
 }
 
-/// Back to no listeners, without a native call (the fake or the new isolate's `initialize` drops
-/// the native registration).
+/// Back to no registration, without a native call (the fake or the new isolate's `initialize`
+/// drops the native registration). Open streams close.
 @internal
 void resetSystemEvents() {
   _events.dispose();
   _events = _SystemEvents();
 }
 
-final class _Listener {
-  _Listener(this.controller, this.services, this.ids);
+/// One `systemConnectionEvents` call while it has listeners.
+final class _Call {
+  _Call(this.controller, this.services, this.ids);
   final StreamController<SystemConnectionEvent> controller;
   final Set<String> services;
   final Set<String> ids;
+
+  /// The core it listens on; null when not listened to.
+  _SystemEvents? core;
   bool ended = false;
+
+  /// Counts the listens, so a listen that was cancelled while starting does not go on.
+  int listens = 0;
   void Function()? unregister;
-  Future<void>? done;
 
-  bool get unfiltered => services.isEmpty && ids.isEmpty;
+  bool sameFilter(_Call o) =>
+      services.length == o.services.length &&
+      services.containsAll(o.services) &&
+      ids.length == o.ids.length &&
+      ids.containsAll(o.ids);
 
-  /// Events only carry the id, so a listener with services cannot be narrowed in Dart: it gets
-  /// every event the shared registration reports. An ids-only listener gets its ids only.
-  bool wants(String id) => services.isNotEmpty || unfiltered || ids.contains(id);
+  /// Native matches services (and ids); with ids only the core also matches them exactly.
+  bool wants(String id) => services.isNotEmpty || ids.contains(id);
 }
 
-/// The native registration, shared by every listener: its filter is the union of theirs (no
-/// filter when one listener has none). It is re-registered when the union changes and stopped
-/// after the last listener left. Native calls run one at a time.
+/// The one native registration (B-CN-11): one filter at a time, shared by the calls with that
+/// filter; native calls run one at a time.
 final class _SystemEvents {
-  final List<_Listener> listeners = [];
+  /// Every call listened to, from its listen until it ended.
+  final List<_Call> _open = [];
+
+  /// The calls in the registration; all have the same filter.
+  final List<_Call> _joined = [];
   StreamSubscription<PlatformSystemConnectionEvent>? _sub;
 
-  /// The filter native has (services, ids); null = not registered.
-  String? _registered;
+  /// The native start of the current registration; null when there is none.
+  Future<void>? _start;
+
+  /// Whether native has a registration to stop (a start succeeded and no stop since).
+  bool _registered = false;
 
   /// The native call in flight (start or stop), chained. Null until the first one, so no future
   /// is created outside the zone of the listener that uses it (fake time).
   Future<void>? _calls;
   bool _disposed = false;
 
-  _Listener listen(
-    StreamController<SystemConnectionEvent> controller,
-    Set<String> services,
-    Set<String> ids,
-  ) {
-    final l = _Listener(controller, services, ids);
-    unawaited(_start(l));
-    return l;
+  void listen(_Call c) {
+    c
+      ..core = this
+      ..ended = false
+      ..listens += 1;
+    _open.add(c);
+    unawaited(_listen(c));
   }
 
-  Future<void> _start(_Listener l) async {
+  Future<void> _listen(_Call c) async {
+    final listen = c.listens;
+    bool gone() => c.ended || c.listens != listen || _disposed;
     // Registered first, so a power-off while it is still starting ends it too (B-AD-3).
-    l.unregister = onPowerOff(
-      () => unawaited(end(l, error: const BlePoweredOff(message: 'Bluetooth turned off'))),
+    c.unregister = onPowerOff(
+      () => end(c, error: const BlePoweredOff(message: 'Bluetooth turned off')),
     );
     try {
       final p = await corePlatform();
       final caps = await BleAdapter.instance.capabilities();
       requireSupported(caps.systemConnectionEvents, 'systemConnectionEvents');
+      if (c.services.isEmpty && c.ids.isEmpty) {
+        throw const BleInvalidArgument(message: 'systemConnectionEvents needs services or ids');
+      }
+      if (gone()) return;
+      if (_joined.isNotEmpty && !_joined.first.sameFilter(c)) {
+        throw const BleInvalidState(
+          message: 'systemConnectionEvents is already active with another filter',
+        );
+      }
+      _joined.add(c);
       await requireRadio();
-      if (l.ended || _disposed) return;
+      if (gone()) return;
       _sub ??= p.systemConnectionEvents.listen(
         _onEvent,
         onError: (Object e) => _failAll(_error(e)),
@@ -140,75 +169,81 @@ final class _SystemEvents {
           const BleUnknownError(message: 'The native system connection event stream ended'),
         ),
       );
-      listeners.add(l);
-      await _sync(p);
+      await (_start ??= _startNative(p, c.services.toList(), c.ids.toList()));
     } catch (e) {
-      if (l.ended) return;
-      await end(l, error: _error(e), stopNative: false);
+      if (!gone()) end(c, error: _error(e));
     }
+  }
+
+  Future<void> _startNative(BlePlatform p, List<String> services, List<String> ids) {
+    late final Future<void> start;
+    start = _serial(() async {
+      coreLogger.log(
+        BleLogLevel.debug,
+        _category,
+        () => 'startSystemConnectionEvents $services $ids',
+      );
+      try {
+        await p.startSystemConnectionEvents(services, ids);
+        _registered = true;
+      } catch (_) {
+        // Every call awaiting it ends with the error; the next listen starts anew.
+        if (identical(_start, start)) _start = null;
+        rethrow;
+      }
+    });
+    return start;
   }
 
   void _onEvent(PlatformSystemConnectionEvent e) {
     final event = systemConnectionEventFromPlatform(e);
-    for (final l in [...listeners]) {
-      if (!l.ended && l.wants(e.deviceId)) l.controller.add(event);
+    for (final c in [..._joined]) {
+      if (!c.ended && c.wants(e.deviceId)) c.controller.add(event);
     }
   }
 
-  /// The native stream failed or ended: every listener ends with [error]; native is stopped once.
+  /// The native stream failed or ended: every call ends with [error].
   void _failAll(BleException error) {
-    final all = [...listeners];
-    listeners.clear();
-    for (final l in all) {
-      unawaited(end(l, error: error, stopNative: false));
+    for (final c in [..._open]) {
+      end(c, error: error);
     }
-    if (!_disposed) unawaited(_sync(null).catchError((_) {}));
   }
 
-  /// Ends [l] once: an [error] is its last event before the close. Without [stopNative]
-  /// (power-off, a failed start) native is not called for it; otherwise native is re-registered
-  /// for the listeners left, or stopped. Completes when that native call completed.
-  Future<void> end(_Listener l, {BleException? error, bool? stopNative}) {
-    if (l.done case final d?) return d;
-    l.ended = true;
-    l.unregister?.call();
-    final wasRegistered = listeners.remove(l);
-    final powerOff = error is BlePoweredOff;
-    if (listeners.isEmpty) {
-      unawaited(_sub?.cancel());
-      _sub = null;
-      // Power-off: the OS dropped the registration.
-      if (powerOff) _registered = null;
+  /// Ends [c] once: an [error] is its last event, then it closes. Not waited for: when the
+  /// registration has no call left, native is stopped (after the calls before it); a failed stop
+  /// is logged at warning.
+  void end(_Call c, {BleException? error}) {
+    if (c.ended || !_open.contains(c)) return;
+    c
+      ..ended = true
+      ..core = null;
+    c.unregister?.call();
+    _open.remove(c);
+    if (_joined.remove(c) && _joined.isEmpty) _stopNative();
+    if (error != null) {
+      coreLogger.log(
+        BleLogLevel.warning,
+        _category,
+        () => 'systemConnectionEvents failed',
+        error: error,
+      );
+      c.controller.addError(error);
+      unawaited(c.controller.close());
     }
-    final sync = wasRegistered && (stopNative ?? !powerOff) && !_disposed
-        ? _sync(null).catchError((_) {})
-        : Future<void>.value();
-    return l.done = sync.then((_) {
-      if (error != null) {
-        coreLogger.log(
-          BleLogLevel.warning,
-          _category,
-          () => 'systemConnectionEvents failed',
-          error: error,
-        );
-        l.controller.addError(error);
-      }
-      unawaited(l.controller.close());
-    });
   }
 
-  /// Brings the native registration in line with [listeners], after the calls before it. A failed
-  /// start is thrown (to the listener that caused it); a failed stop is logged.
-  Future<void> _sync(BlePlatform? platform) {
-    Future<void> apply() async {
-      if (_disposed) return;
-      final p = platform ?? await corePlatform();
-      if (listeners.isEmpty) {
-        if (_registered == null) return;
-        _registered = null;
+  void _stopNative() {
+    unawaited(_sub?.cancel());
+    _sub = null;
+    if (_start == null) return; // never started, or the start failed
+    _start = null;
+    unawaited(
+      _serial(() async {
+        if (_disposed || !_registered) return;
+        _registered = false;
+        coreLogger.log(BleLogLevel.debug, _category, () => 'stopSystemConnectionEvents');
         try {
-          coreLogger.log(BleLogLevel.debug, _category, () => 'stopSystemConnectionEvents');
-          await p.stopSystemConnectionEvents();
+          await (await corePlatform()).stopSystemConnectionEvents();
         } catch (e) {
           coreLogger.log(
             BleLogLevel.warning,
@@ -217,40 +252,29 @@ final class _SystemEvents {
             error: toBleException(e, const ErrorContext(operation: 'stopSystemConnectionEvents')),
           );
         }
-        return;
-      }
-      final all = listeners.any((l) => l.unfiltered);
-      final services = all ? <String>[] : {for (final l in listeners) ...l.services}.toList();
-      final ids = all ? <String>[] : {for (final l in listeners) ...l.ids}.toList();
-      final key = '$services $ids';
-      if (key == _registered) return;
-      _registered = key;
-      try {
-        coreLogger.log(
-          BleLogLevel.debug,
-          _category,
-          () => 'startSystemConnectionEvents $services $ids',
-        );
-        await p.startSystemConnectionEvents(services, ids);
-      } catch (_) {
-        _registered = null; // unknown: the next change registers again
-        rethrow;
-      }
-    }
+      }).catchError((_) {}),
+    );
+  }
 
+  /// Runs [call] after the native calls before it.
+  Future<void> _serial(Future<void> Function() call) {
     final previous = _calls;
-    final next = previous == null ? apply() : previous.then((_) => apply());
+    final next = previous == null ? call() : previous.then((_) => call());
     _calls = next.catchError((_) {});
     return next;
   }
 
   void dispose() {
     _disposed = true;
-    for (final l in listeners) {
-      l.ended = true;
-      l.unregister?.call();
+    for (final c in [..._open]) {
+      c
+        ..ended = true
+        ..core = null;
+      c.unregister?.call();
+      unawaited(c.controller.close());
     }
-    listeners.clear();
+    _open.clear();
+    _joined.clear();
     unawaited(_sub?.cancel());
   }
 }

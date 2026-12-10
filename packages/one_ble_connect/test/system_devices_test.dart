@@ -1,8 +1,8 @@
 // Core checks of systemConnectedDevices, knownDevices and systemConnectionEvents not covered by
 // the conformance scenarios (T-206b): what is sent natively, mapping, unsupported and argument
 // checks before any native call (B-ER-2), the radio check (B-AD-2), native failures (B-ER-1),
-// the systemConnectionEvents listen / cancel lifecycle (one native registration shared by every
-// listener), the power-off teardown and resetCore.
+// the systemConnectionEvents listen / cancel lifecycle (a broadcast stream per call; one filter at
+// a time, shared by the calls with that filter: B-CN-11), the power-off teardown and resetCore.
 import 'dart:async';
 
 import 'package:fake_async/fake_async.dart';
@@ -35,6 +35,9 @@ final class _Platform extends BlePlatform {
 
   /// When set, startSystemConnectionEvents completes only when the test completes it.
   Completer<void>? startGate;
+
+  /// When set, stopSystemConnectionEvents completes only when the test completes it.
+  Completer<void>? stopGate;
 
   @override
   Future<void> initialize() async => calls.add('initialize');
@@ -120,6 +123,7 @@ final class _Platform extends BlePlatform {
   @override
   Future<void> stopSystemConnectionEvents() async {
     calls.add('stop');
+    await stopGate?.future;
     if (stopError case final e?) {
       stopError = null;
       throw e;
@@ -157,7 +161,6 @@ PlatformException _error(PlatformErrorCode code) => PlatformException(
 );
 
 const String _s1 = '0000180d-0000-1000-8000-00805f9b34fb';
-const String _s2 = '0000180f-0000-1000-8000-00805f9b34fb';
 const DeviceId _a = DeviceId('A');
 const DeviceId _b = DeviceId('B');
 
@@ -256,6 +259,12 @@ void main() {
     });
 
     test('radio off → BlePoweredOff before any native call (B-AD-2)', () async {
+      platform.state = PlatformAdapterState.poweredOff;
+      await expectLater(central.knownDevices(const [_a]), throwsA(isA<BlePoweredOff>()));
+      expect(platform.native, isEmpty);
+    });
+
+    test('unauthorized → BlePermissionDenied before any native call (B-AD-2)', () async {
       platform.state = PlatformAdapterState.unauthorized;
       await expectLater(central.knownDevices(const [_a]), throwsA(isA<BlePermissionDenied>()));
       expect(platform.native, isEmpty);
@@ -306,6 +315,16 @@ void main() {
       });
     });
 
+    test('neither services nor ids → BleInvalidArgument, then close, no native call', () {
+      timed((async) {
+        final r = _Recorder(central.systemConnectionEvents());
+        async.flushMicrotasks();
+        expect(r.errors.single, isA<BleInvalidArgument>());
+        expect(r.done, isTrue);
+        expect(platform.native, isEmpty);
+      });
+    });
+
     test('a native start failure is one error event, then close; nothing to stop', () {
       timed((async) {
         platform.startError = _error(PlatformErrorCode.notSupported);
@@ -314,6 +333,31 @@ void main() {
         expect(r.errors.single, isA<BleNotSupported>());
         expect(r.done, isTrue);
         expect(platform.native, ['start([], [A])']);
+      });
+    });
+
+    test('a failed native start ends every listener of the registration', () {
+      timed((async) {
+        platform
+          ..startGate = Completer<void>()
+          ..startError = _error(PlatformErrorCode.unknown);
+        final stream = central.systemConnectionEvents(ids: const [_a]);
+        final r1 = _Recorder(stream);
+        final r2 = _Recorder(stream);
+        final r3 = _Recorder(central.systemConnectionEvents(ids: const [_a]));
+        async.flushMicrotasks();
+        platform.startGate!.complete();
+        async.flushMicrotasks();
+        for (final r in [r1, r2, r3]) {
+          expect(r.errors.single, isA<BleUnknownError>());
+          expect(r.done, isTrue);
+        }
+        expect(platform.native, ['start([], [A])'], reason: 'one start, nothing to stop');
+        // Nothing is left behind: a new call registers anew.
+        final again = _Recorder(central.systemConnectionEvents(ids: const [_b]));
+        async.flushMicrotasks();
+        expect(platform.native.last, 'start([], [B])');
+        unawaited(again.sub.cancel());
       });
     });
 
@@ -328,7 +372,7 @@ void main() {
       });
     });
 
-    test('an ids-only listener gets only its devices', () {
+    test('with ids only, events are filtered exactly by the ids', () {
       timed((async) {
         final r = _Recorder(central.systemConnectionEvents(ids: const [_a]));
         async.flushMicrotasks();
@@ -341,42 +385,105 @@ void main() {
       });
     });
 
-    test('listeners share one native registration with the union of their filters', () {
+    test('with services, every event native reports is forwarded (services match natively)', () {
       timed((async) {
-        final r1 = _Recorder(central.systemConnectionEvents(ids: const [_a]));
-        async.flushMicrotasks();
-        final r2 = _Recorder(
-          central.systemConnectionEvents(services: [BleUuid.parse(_s2)], ids: const [_b]),
+        final r = _Recorder(
+          central.systemConnectionEvents(services: [BleUuid.parse(_s1)], ids: const [_a]),
         );
         async.flushMicrotasks();
-        expect(platform.native, ['start([], [A])', 'start([$_s2], [A, B])']);
         platform.event('B', connected: true);
         async.flushMicrotasks();
-        expect(r1.values, isEmpty, reason: 'B is not in the first listener\'s ids');
-        expect(r2.values.single.id, _b);
-        unawaited(r2.sub.cancel());
-        async.flushMicrotasks();
-        expect(platform.native.last, 'start([], [A])', reason: 'narrowed, not stopped');
-        unawaited(r1.sub.cancel());
-        async.flushMicrotasks();
-        expect(platform.native.last, 'stop');
-        expect(platform.native.where((c) => c == 'stop'), hasLength(1));
+        expect(r.values.map((e) => e.id), [_b]);
+        unawaited(r.sub.cancel());
       });
     });
 
-    test('a listener without filters makes the registration unfiltered', () {
+    test('the returned stream is broadcast: every listener gets the events (api.md §0.3)', () {
+      timed((async) {
+        final stream = central.systemConnectionEvents(ids: const [_a]);
+        expect(stream.isBroadcast, isTrue);
+        final r1 = _Recorder(stream);
+        final r2 = _Recorder(stream);
+        async.flushMicrotasks();
+        expect(platform.native, ['start([], [A])'], reason: 'the first listen registers');
+        platform.event('A', connected: true);
+        async.flushMicrotasks();
+        expect(r1.values.single.id, _a);
+        expect(r2.values.single.id, _a);
+        unawaited(r1.sub.cancel());
+        async.flushMicrotasks();
+        expect(platform.native, ['start([], [A])'], reason: 'a listener is left');
+        platform.event('A', connected: false);
+        async.flushMicrotasks();
+        expect(r2.values.map((e) => e.connected), [true, false]);
+        unawaited(r2.sub.cancel());
+        async.flushMicrotasks();
+        expect(platform.native, ['start([], [A])', 'stop'], reason: 'the last cancel ends');
+        // Listening again registers again.
+        final r3 = _Recorder(stream);
+        async.flushMicrotasks();
+        expect(platform.native, ['start([], [A])', 'stop', 'start([], [A])']);
+        unawaited(r3.sub.cancel());
+      });
+    });
+
+    test('calls with the same filter share one native registration (B-CN-11)', () {
+      timed((async) {
+        final s = BleUuid.parse(_s1);
+        final r1 = _Recorder(central.systemConnectionEvents(services: [s], ids: const [_a, _b]));
+        async.flushMicrotasks();
+        final r2 = _Recorder(central.systemConnectionEvents(services: [s], ids: const [_b, _a]));
+        async.flushMicrotasks();
+        expect(platform.native, ['start([$_s1], [A, B])'], reason: 'same sets, one start');
+        platform.event('B', connected: true);
+        async.flushMicrotasks();
+        expect(r1.values.single.id, _b);
+        expect(r2.values.single.id, _b);
+        unawaited(r1.sub.cancel());
+        async.flushMicrotasks();
+        expect(platform.native, hasLength(1), reason: 'the other call still listens');
+        unawaited(r2.sub.cancel());
+        async.flushMicrotasks();
+        expect(platform.native.last, 'stop');
+      });
+    });
+
+    test('another filter while one is active → BleInvalidState, close, no native call '
+        '(B-CN-11)', () {
       timed((async) {
         final r1 = _Recorder(central.systemConnectionEvents(ids: const [_a]));
         async.flushMicrotasks();
-        final r2 = _Recorder(central.systemConnectionEvents());
+        final r2 = _Recorder(central.systemConnectionEvents(ids: const [_b]));
         async.flushMicrotasks();
-        expect(platform.native, ['start([], [A])', 'start([], [])']);
-        platform.event('B', connected: true);
+        expect(r2.errors.single, isA<BleInvalidState>());
+        expect(r2.done, isTrue);
+        expect(platform.native, ['start([], [A])']);
+        platform.event('A', connected: true);
         async.flushMicrotasks();
-        expect(r2.values.single.id, _b);
-        expect(r1.values, isEmpty);
+        expect(r1.values.single.id, _a, reason: 'the active registration is untouched');
+        expect(r1.done, isFalse);
+        // Once it ended, another filter registers.
         unawaited(r1.sub.cancel());
-        unawaited(r2.sub.cancel());
+        async.flushMicrotasks();
+        final r3 = _Recorder(central.systemConnectionEvents(ids: const [_b]));
+        async.flushMicrotasks();
+        expect(platform.native, ['start([], [A])', 'stop', 'start([], [B])']);
+        unawaited(r3.sub.cancel());
+      });
+    });
+
+    test('another filter while the first start is still pending → BleInvalidState', () {
+      timed((async) {
+        platform.startGate = Completer<void>();
+        final r1 = _Recorder(central.systemConnectionEvents(ids: const [_a]));
+        final r2 = _Recorder(central.systemConnectionEvents(ids: const [_b]));
+        async.flushMicrotasks();
+        expect(r2.errors.single, isA<BleInvalidState>());
+        platform.startGate!.complete();
+        async.flushMicrotasks();
+        expect(platform.native, ['start([], [A])']);
+        expect(r1.errors, isEmpty);
+        unawaited(r1.sub.cancel());
       });
     });
 
@@ -385,38 +492,46 @@ void main() {
         platform.startGate = Completer<void>();
         final r = _Recorder(central.systemConnectionEvents(ids: const [_a]));
         async.flushMicrotasks();
-        var cancelled = false;
-        unawaited(r.sub.cancel().then((_) => cancelled = true));
+        unawaited(r.sub.cancel());
         async.flushMicrotasks();
         expect(platform.native, ['start([], [A])']);
-        expect(cancelled, isFalse);
         platform.startGate!.complete();
         async.flushMicrotasks();
         expect(platform.native, ['start([], [A])', 'stop']);
-        expect(cancelled, isTrue);
       });
     });
 
-    test('a failed native stop is logged; cancel still completes', () {
-      timed((async) {
-        final logs = <BleLogRecord>[];
-        final logSub = BleAdapter.instance.logs.listen(logs.add);
-        platform.stopError = _error(PlatformErrorCode.unknown);
-        final r = _Recorder(central.systemConnectionEvents(ids: const [_a]));
-        async.flushMicrotasks();
-        var cancelled = false;
-        unawaited(r.sub.cancel().then((_) => cancelled = true));
-        async.flushMicrotasks();
-        expect(cancelled, isTrue);
-        expect(logs.where((l) => l.error is BleUnknownError), hasLength(1));
-        unawaited(logSub.cancel());
-      });
+    test('a failed native stop is logged at warning; cancel completes', () async {
+      // Real time: a broadcast subscription's cancel future is not driven by fake time.
+      Future<void> settle() async {
+        for (var i = 0; i < 10; i++) {
+          await Future<void>.delayed(Duration.zero);
+        }
+      }
+
+      final logs = <BleLogRecord>[];
+      final logSub = BleAdapter.instance.logs.listen(logs.add);
+      platform.stopError = _error(PlatformErrorCode.unknown);
+      final r = _Recorder(central.systemConnectionEvents(ids: const [_a]));
+      await settle();
+      await r.sub.cancel();
+      await settle();
+      expect(platform.native, ['start([], [A])', 'stop']);
+      final failed = logs.where((l) => l.error is BleUnknownError).toList();
+      expect(failed, hasLength(1));
+      expect(failed.single.level, BleLogLevel.warning);
+      // The next call registers normally.
+      final again = _Recorder(central.systemConnectionEvents(ids: const [_a]));
+      await settle();
+      expect(platform.native.last, 'start([], [A])');
+      await again.sub.cancel();
+      await logSub.cancel();
     });
 
     test('a native stream error ends every listener with that error and stops native', () {
       timed((async) {
         final r1 = _Recorder(central.systemConnectionEvents(ids: const [_a]));
-        final r2 = _Recorder(central.systemConnectionEvents(ids: const [_b]));
+        final r2 = _Recorder(central.systemConnectionEvents(ids: const [_a]));
         async.flushMicrotasks();
         platform.events.addError(_error(PlatformErrorCode.unknown));
         async.flushMicrotasks();
@@ -424,20 +539,22 @@ void main() {
           expect(r.errors.single, isA<BleUnknownError>());
           expect(r.done, isTrue);
         }
-        expect(platform.native.last, 'stop');
+        expect(platform.native, ['start([], [A])', 'stop']);
       });
     });
 
-    test('power-off: BlePoweredOff, then close, without a native call (B-AD-3)', () {
+    test('power-off: BlePoweredOff, then close; native stop best-effort, not waited for '
+        '(B-AD-3)', () {
       timed((async) {
         final r = _Recorder(central.systemConnectionEvents(ids: const [_a]));
         async.flushMicrotasks();
-        final before = platform.native.length;
+        platform.stopGate = Completer<void>();
         platform.emit(PlatformAdapterState.poweredOff);
         async.flushMicrotasks();
         expect(r.errors.single, isA<BlePoweredOff>());
-        expect(r.done, isTrue);
-        expect(platform.native, hasLength(before), reason: 'the OS dropped the registration');
+        expect(r.done, isTrue, reason: 'closed while the stop is still pending');
+        expect(platform.native, ['start([], [A])', 'stop']);
+        platform.stopGate!.complete();
         // A new listener after power-on registers again.
         platform.emit(PlatformAdapterState.poweredOn);
         final again = _Recorder(central.systemConnectionEvents(ids: const [_b]));
@@ -447,7 +564,7 @@ void main() {
       });
     });
 
-    test('power-off while the start is pending ends the listener', () {
+    test('power-off while the start is pending ends the listener; stop follows the start', () {
       timed((async) {
         platform.startGate = Completer<void>();
         final r = _Recorder(central.systemConnectionEvents(ids: const [_a]));
@@ -458,17 +575,20 @@ void main() {
         expect(r.done, isTrue);
         platform.startGate!.complete();
         async.flushMicrotasks();
-        expect(platform.native, ['start([], [A])']);
+        expect(platform.native, ['start([], [A])', 'stop']);
       });
     });
 
-    test('resetCore drops listeners without a native call', () {
+    test('resetCore closes the listeners without a native call', () {
       timed((async) {
         final r = _Recorder(central.systemConnectionEvents(ids: const [_a]));
         async.flushMicrotasks();
         final before = platform.native.length;
         resetCore();
         BlePlatform.instance = platform;
+        async.flushMicrotasks();
+        expect(r.done, isTrue);
+        expect(r.errors, isEmpty);
         platform.event('A', connected: true);
         async.flushMicrotasks();
         expect(r.values, isEmpty);
@@ -478,6 +598,22 @@ void main() {
         async.flushMicrotasks();
         expect(platform.native.last, 'start([], [B])');
         unawaited(again.sub.cancel());
+      });
+    });
+
+    test('resetCore closes a listener whose start is pending', () {
+      timed((async) {
+        platform.startGate = Completer<void>();
+        final r = _Recorder(central.systemConnectionEvents(ids: const [_a]));
+        async.flushMicrotasks();
+        resetCore();
+        BlePlatform.instance = platform;
+        async.flushMicrotasks();
+        expect(r.done, isTrue);
+        platform.startGate!.complete();
+        async.flushMicrotasks();
+        expect(platform.native, ['start([], [A])']);
+        expect(r.errors, isEmpty);
       });
     });
   });

@@ -158,7 +158,7 @@ class PlatformCapabilities {
 
   /// `<platform> <version>`, e.g. "android 34" / "ios 18.2": for logs and conformance capability
   /// profiles. The core uses the platform word for platform-specific core behaviour (the Android
-  /// scan throttle guard).
+  /// scan throttle guard, the iOS empty-`withServices` check of systemConnectedDevices).
   String osVersion;
   bool central;
   bool peripheral;
@@ -458,6 +458,14 @@ abstract class BleHostApi {
   List<PlatformDevice> bondedDevices();
   @async
   List<PlatformDevice> knownDevices(List<String> deviceIds);
+
+  /// Registers for OS connect / disconnect events of devices that offer one of [serviceUuids] or
+  /// have one of [deviceIds]; events arrive on systemConnectionEvents. Android ignores
+  /// [serviceUuids] (CDM events are per associated device). The core has one filter at a time
+  /// (B-CN-11): it never calls start while registered (it stops first), and calls start and stop
+  /// one at a time. When the radio goes off, native may drop the registration (iOS does); the core
+  /// then calls stopSystemConnectionEvents best-effort without waiting, so stop must succeed (or
+  /// fail harmlessly) when nothing is registered.
   @async
   void startSystemConnectionEvents(List<String> serviceUuids, List<String> deviceIds);
   @async

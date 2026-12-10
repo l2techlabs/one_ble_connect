@@ -151,22 +151,26 @@ final class BleCentral {
 
   /// Devices this app has seen before (a scan, a connection, an earlier run), by id, without
   /// scanning; ids the OS does not know are left out. Waits for a usable radio first (B-AD-2).
-  /// Android: an id that is a valid address but unknown to the OS is left out as well.
   Future<List<BleDevice>> knownDevices(List<DeviceId> ids) => known(ids);
 
   /// OS connect / disconnect events of devices that offer one of [services] or have one of [ids]
-  /// (D-14; iOS 13+; Android only for CDM-associated devices). Single-subscription; the native
-  /// registration starts on listen and stops when the last listener cancels (the returned future
-  /// completes once it stopped). Listeners share one native registration whose filter is the union
-  /// of theirs: a listener that gives only [ids] gets only those devices, a listener with
-  /// [services] gets every event of the shared registration (events carry no services), and with
-  /// neither filter it gets every event.
+  /// (D-14; iOS 13+; Android only for CDM-associated devices, where [services] is ignored: H-5).
+  /// The OS matches [services]; with [ids] only, events are also filtered exactly by [ids] in Dart.
   ///
-  /// Where `capabilities.systemConnectionEvents` is false the stream emits [BleNotSupported] and
-  /// closes before any native call (B-ER-2); where native refuses (Android without a CDM
-  /// association) it emits the [BleNotSupported] native reports, then closes. The radio must be on
-  /// (B-AD-2). When the adapter leaves `poweredOn` it emits [BlePoweredOff] and closes, like a
-  /// scan (B-AD-3). A failure of the native event stream ends every listener with it.
+  /// Broadcast (api.md §0 rule 3): the first listen of the returned stream registers natively, the
+  /// last cancel ends it (cancel does not wait for the native stop). One filter at a time
+  /// (B-CN-11): calls with the same filter (the same set of [services] and the same set of [ids])
+  /// share one native registration, stopped when the last of them is cancelled; a call with
+  /// another filter while one is active emits [BleInvalidState] and closes, without a native call.
+  ///
+  /// Before any native call, each failure one error event, then close: [BleNotSupported] where
+  /// `capabilities.systemConnectionEvents` is false (B-ER-2); [BleInvalidArgument] with neither
+  /// [services] nor [ids]; [BleInvalidState] for another filter; the radio must be on (B-AD-2).
+  /// Where native refuses (Android without a CDM association) the stream emits the
+  /// [BleNotSupported] native reports, then closes; a failed native start ends every call waiting
+  /// for it. When the adapter leaves `poweredOn` it emits [BlePoweredOff] and closes, like a scan
+  /// (B-AD-3); the core sends the native stop best-effort. A failure of the native event stream
+  /// ends every call with it. A failed native stop is logged at warning.
   Stream<SystemConnectionEvent> systemConnectionEvents({
     List<BleUuid> services = const [],
     List<DeviceId> ids = const [],

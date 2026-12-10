@@ -35,21 +35,30 @@ final Scenario centralSystemConnectionEvents = Scenario(
 
     Future<void> events(Stream<SystemConnectionEvent> stream, String filter) async {
       final got = <(DeviceId, bool)>[];
+      final starts = switch (ctx.fake) {
+        final fake? => nativeCount(fake, 'startSystemConnectionEvents'),
+        null => 0,
+      };
       final sub = stream.listen((e) {
         if (e.id == id) got.add((e.id, e.connected));
       });
       try {
-        await Future<void>.delayed(const Duration(milliseconds: 100)); // the registration
         if (ctx.fake case final fake?) {
+          await pollUntil(
+            () => nativeCount(fake, 'startSystemConnectionEvents') > starts,
+            reason: 'the native registration',
+          );
           final peer = fakePeerOf(fake);
           peer.systemConnected = true;
           await Future<void>.delayed(Duration.zero);
           peer.systemConnected = false;
         } else {
+          // No public signal tells when the native registration is in place; the link set-up
+          // takes far longer than the registration (checked on the first P run, ios.md §10 #17).
           final session = await central.connect(id);
           await session.disconnect();
         }
-        await Future<void>.delayed(const Duration(seconds: 1));
+        await pollUntil(() => got.length >= 2, reason: 'connect and disconnect by $filter');
         expect(got, [(id, true), (id, false)], reason: 'filtered by $filter');
       } finally {
         await sub.cancel();

@@ -432,7 +432,7 @@ struct PlatformPermissionStatus: Hashable, CustomStringConvertible {
 struct PlatformCapabilities: Hashable, CustomStringConvertible {
   /// `<platform> <version>`, e.g. "android 34" / "ios 18.2": for logs and conformance capability
   /// profiles. The core uses the platform word for platform-specific core behaviour (the Android
-  /// scan throttle guard).
+  /// scan throttle guard, the iOS empty-`withServices` check of systemConnectedDevices).
   var osVersion: String
   var central: Bool
   var peripheral: Bool
@@ -1618,6 +1618,13 @@ protocol BleHostApi {
   func systemConnectedDevices(serviceUuids: [String]) async throws -> [PlatformDevice]
   func bondedDevices() async throws -> [PlatformDevice]
   func knownDevices(deviceIds: [String]) async throws -> [PlatformDevice]
+  /// Registers for OS connect / disconnect events of devices that offer one of [serviceUuids] or
+  /// have one of [deviceIds]; events arrive on systemConnectionEvents. Android ignores
+  /// [serviceUuids] (CDM events are per associated device). The core has one filter at a time
+  /// (B-CN-11): it never calls start while registered (it stops first), and calls start and stop
+  /// one at a time. When the radio goes off, native may drop the registration (iOS does); the core
+  /// then calls stopSystemConnectionEvents best-effort without waiting, so stop must succeed (or
+  /// fail harmlessly) when nothing is registered.
   func startSystemConnectionEvents(serviceUuids: [String], deviceIds: [String]) async throws
   func stopSystemConnectionEvents() async throws
   func connect(deviceId: String, options: PlatformConnectOptions) async throws
@@ -1876,6 +1883,13 @@ class BleHostApiSetup {
     } else {
       knownDevicesChannel.setMessageHandler(nil)
     }
+    /// Registers for OS connect / disconnect events of devices that offer one of [serviceUuids] or
+    /// have one of [deviceIds]; events arrive on systemConnectionEvents. Android ignores
+    /// [serviceUuids] (CDM events are per associated device). The core has one filter at a time
+    /// (B-CN-11): it never calls start while registered (it stops first), and calls start and stop
+    /// one at a time. When the radio goes off, native may drop the registration (iOS does); the core
+    /// then calls stopSystemConnectionEvents best-effort without waiting, so stop must succeed (or
+    /// fail harmlessly) when nothing is registered.
     let startSystemConnectionEventsChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.one_ble_connect_platform_interface.BleHostApi.startSystemConnectionEvents\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
       startSystemConnectionEventsChannel.setMessageHandler { message, reply in
