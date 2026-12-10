@@ -76,8 +76,9 @@ Every rule holds on every platform unless a platform note says otherwise. Each r
   kept and the new options are ignored (logged). Concurrent `connect(id)` calls share one attempt;
   the first call's options win.
 - **B-CN-2** [fake] By default `connect` completes after the link is up, the MTU request finished,
-  and discovery finished. An MTU failure is logged and not fatal; a discovery failure fails `connect`
-  with the discovery error and closes the link.
+  and discovery finished. An MTU failure is logged and not fatal; a discovery failure (link still up) fails `connect`
+  with the discovery error and closes the link. A link drop during MTU or discovery is B-CN-3
+  (`BleConnectionFailed`), not a discovery error.
 - **B-CN-3** [fake] The initial attempt always uses `ConnectOptions.timeout`, whatever the reconnect
   policy (Android first attempt uses a direct connect). On timeout the core cancels the native
   attempt and throws `BleTimeout(connect)`. Time in the OS connection queue counts. Any link drop
@@ -185,6 +186,9 @@ Every rule holds on every platform unless a platform note says otherwise. Each r
 - **B-BG-2** [device] Background scan results are delivered only to the registered
   `BackgroundScanCallback`, run in a background isolate — also when the app is in the foreground.
   They never appear on a `scan()` stream.
+- **B-BG-4** [fake] iOS `BleBackground.startScan` with a filter that has no service UUID throws
+  `BleInvalidArgument` before any native call. `startForegroundService`/`stopForegroundService` on
+  iOS throw `BleNotSupported`.
 - **B-BG-3** [device] Android: background connections stay up only while the plugin's foreground
   service (or the app's own) runs.
 
@@ -203,8 +207,8 @@ Every rule holds on every platform unless a platform note says otherwise. Each r
   `maxUpdateLength` throws `BleInvalidArgument`.
 - **B-PS-6** [fake] Before calling the OS, iOS rejects with `BleNotSupported`: advertise fields other
   than local name and service UUIDs, any non-null `AdvertiseOptions` field it cannot honour, a scan
-  response, a second advertising set, reserved services, and descriptors other than 0x2901/0x2904. `AdvertiseOptions.timeout` is
-  honoured on iOS by a core timer (stop → `stopped(timeout)`).
+  response, a second advertising set, reserved services, and descriptors other than 0x2901/0x2904.
+  `AdvertiseOptions.timeout` is honoured on iOS by a core timer (stop → `stopped(timeout)`).
 - **B-PS-7** [fake] `AdvertisingSet.stop()` is idempotent; `stopped` completes exactly once with the
   reason. No automatic restart.
 

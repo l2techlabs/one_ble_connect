@@ -303,7 +303,6 @@ L2CAP has no E target yet (E* stretch once netsim CoC support is confirmed); P i
 
 Resolved: Q1 accepted; Q2 `BleInvalidArgument`; Q3 core timer → `stopped(timeout)`; Q4 `BleNotSupported` on iOS; Q5 L1 exemption accepted; Q6 retags accepted; Q7 peer requirements built in Phase 3.
 
-
 1. **connect.failure** pins "any link drop before `connect()` completes → `BleConnectionFailed`".
    This refines B-CN-3 ("link-level failure"). Accept, or name another error?
 2. **Background scan filter on iOS** without a service UUID: which error? Proposal: `BleInvalidArgument`

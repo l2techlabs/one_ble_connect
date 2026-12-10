@@ -118,7 +118,7 @@ Legend: ✅ supported · ⚠️ API n+ works from Android API level n (below: `B
 |---|---|---|---|---|---|---|
 | **Ships in** | **1.0.0** | **1.0.0** | 1.1.0 | 1.2.0 | 1.3.0 | 1.4.0 |
 | Adapter state, permissions | ✅ (no toggle on 33+) | ✅ | ✅ | ⚠️ | ✅ | ✅ |
-| Scan with filters | ✅ | ⚠️ no address filter; non-UUID filters in Dart | ✅ | ⚠️ device picker | ✅ | ✅ |
+| Scan with filters | ✅ | ⚠️ no address filter; non-UUID filters in Dart | ✅ | ⚠️ via device picker | ✅ | ✅ |
 | Extended-advertising scan | ⚠️ API 26+ | ⚠️ automatic | ⚠️ automatic | ❌ | ✅ | ⚠️ |
 | Background scan | ⚠️ API 26+ / differs | ⚠️ needs UUID filter | ⚠️ | ❌ | — | — |
 | Connect, multi-device, auto-reconnect | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
@@ -127,14 +127,14 @@ Legend: ✅ supported · ⚠️ API n+ works from Android API level n (below: `B
 | MTU request | ⚠️ differs (34+: 517 once) | ⚠️ read-only | ⚠️ read-only | ❌ | ⚠️ read-only | ⚠️ read-only |
 | Connection RSSI | ✅ | ✅ | ✅ | ❌ | ❌ | ⚠️ |
 | Bonding / pairing | ⚠️ differs (OS pairing UI; remove bond 36+ with CDM) | ⚠️ OS-driven | ⚠️ OS-driven | ❌ | ✅ | ✅ |
-| Connection priority, PHY | ✅ priority / ⚠️ API 26+ PHY | ❌ | ❌ | ❌ | ⚠️ | ⚠️ |
+| Connection priority, PHY | ✅ priority / ⚠️ API 26+ PHY | ❌ (central; peripheral latency hint only, post-1.0) | ❌ | ❌ | ⚠️ | ⚠️ |
 | Bonded / system devices | ✅ | ⚠️ system-connected + known only | ✅ | ⚠️ | ✅ | ✅ |
 | L2CAP channels | ⚠️ API 29+ | ✅ | ✅ | ❌ | ❌ | ⚠️ |
 | Background + state restoration | ⚠️ differs (foreground service, no OS restoration) | ✅ | — | ❌ | — | — |
-| Accessory pairing UI | ⚠️ API 26+ | ✅ iOS 18+ | ❌ | ⚠️ device picker | ❌ | ❌ |
+| Accessory pairing UI | ⚠️ API 26+ | ✅ iOS 18+ | ❌ | ❌ | ❌ | ❌ |
 | Peripheral: GATT server | ✅ | ✅ | ✅ | ❌ | ✅ | ✅ |
 | Peripheral: advertising | ✅ (hardware-dependent) | ⚠️ name + UUIDs | ⚠️ name + UUIDs | ❌ | ✅ | ✅ |
-| Peripheral: connection events | ✅ | ❌ | ❌ | ❌ | ⚠️ | ⚠️ |
+| Peripheral: connection events | ✅ | ❌ | — | — | — | — |
 | Extended / periodic advertising, sets | ⚠️ API 26+ / hardware | ❌ | ❌ | ❌ | ⚠️ | ⚠️ |
 
 "Fully implemented" for a ❌ or ⚠️ cell means: the call throws a typed `BleNotSupported`, the limit is documented, and `capabilities` reports it at runtime. No silent no-ops.

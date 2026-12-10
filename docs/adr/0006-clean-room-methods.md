@@ -11,12 +11,15 @@ and universal_ble.
 ## Decision
 1. **Duplicate-code scan.** A script (`tool/dupscan`, written in T-416's preparation) downloads the
    published BSD/MIT reference packages from pub.dev into a temporary directory outside the repo, runs
-   a token-based clone detector over their sources and ours, and prints only **locations and sizes of
-   matches in our code** (file, line range, match length, which package). It never prints their code.
-   The AI never opens the downloaded files. Any match is reported to the maintainer and rewritten from
-   the spec. Commercially licensed plugins are never downloaded.
-2. **Migration guides.** Written only from those plugins' **public API reference pages and READMEs on
-   pub.dev** (class and method names, signatures, documented behaviour) — never from their source.
+   a token-based clone detector over their sources and ours. The detector is configured (or its output
+   filtered by the script before anything is shown) so that only **file, line range, match length and
+   package name** for matches in our code are printed — never a code fragment. The AI never reads the
+   detector's raw report or logs, only the filtered output, and never opens the downloaded files. The
+   temporary directory is deleted after the run. Any match is reported to the maintainer and rewritten
+   from the spec. Commercially licensed plugins are never downloaded.
+2. **Migration guides.** Written only from those plugins' **public API reference pages** (dartdoc on
+   pub.dev: class and method names, signatures, documented behaviour) — not READMEs, and never their
+   source. Never expand "Implementation" sections or follow source links on those pages.
    Guides map their public calls to ours; no code from them is reproduced.
 
 ## Consequences

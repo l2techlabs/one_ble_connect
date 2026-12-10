@@ -681,7 +681,7 @@ final class BleBackground {
   Stream<RestoredState> get restored;
 
   /// Android: optional connectedDevice foreground service that keeps sessions alive. [D-11]
-  /// iOS/macOS: BleNotSupported.
+  /// iOS/macOS: both calls throw BleNotSupported.
   Future<void> startForegroundService(ForegroundServiceConfig config);
   Future<void> stopForegroundService();
 }
