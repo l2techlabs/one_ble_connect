@@ -58,21 +58,30 @@ Scenario groups: `docs/spec/conformance.md`.
 | Feature (conformance group) | Fake | Android | iOS |
 |---|---|---|---|
 | Adapter state, permissions (`adapter`) | ⬜ | ⬜ | ⬜ |
+| Request enable (`adapter.requestEnable`) | ⬜ | ⬜ | ➖ |
 | Scan with filters (`scan`) | ⬜ | ⬜ | ⬜ (address filter ➖) |
-| Extended-advertising scan | ⬜ | ⬜ | ⬜ (automatic) |
+| Extended-advertising scan (`scan.extended`) | — | ⬜ | ⬜ (automatic) |
+| System devices and connection events (`central`) | ⬜ | ⬜ (events: CDM only) | ⬜ |
 | Connect, multi-device (`connect`) | ⬜ | ⬜ | ⬜ |
 | Reconnect policies (`reconnect`) | ⬜ | ⬜ | ⬜ |
 | Operation queue (`queue`) | ⬜ | ⬜ | ⬜ |
 | GATT client (`gatt`) | ⬜ | ⬜ | ⬜ (reliable write ➖) |
 | MTU, RSSI, priority, PHY (`link`) | ⬜ | ⬜ | ⬜ (priority, PHY ➖) |
-| Bonding, bonded devices (`security`) | ⬜ | ⬜ | ⬜ (bond API ➖) |
-| L2CAP (`l2cap`) | ⬜ | ⬜ | ⬜ |
-| Background, restoration (`background`) | — | ⬜ | ⬜ |
-| Accessory picker (`accessory`) | — | ⬜ | ⬜ |
+| Bonding, bonded devices (`security`) | ⬜ | ⬜ | ⬜ (bond, bondedDevices, removeBond ➖) |
+| L2CAP client (`l2cap`) | ⬜ | ⬜ | ⬜ |
+| L2CAP publish (`l2cap.publish`) | ⬜ | ⬜ | ⬜ |
+| Background, restoration (`background`) | ⬜ | ⬜ | ⬜ |
+| Accessory picker (`accessory`) | ⬜ | ⬜ | ⬜ |
 | GATT server (`peripheral`) | ⬜ | ⬜ | ⬜ |
 | Advertising (`peripheral.advertise`) | ⬜ | ⬜ | ⬜ (name + UUIDs only) |
-| Extended / periodic advertising | ⬜ | ⬜ | ➖ |
-| Logs, errors (`logs`, `errors`) | ⬜ | ⬜ | ⬜ |
+| Scan response (`peripheral.advertise.scanResponse`) | ⬜ | ⬜ | ➖ |
+| Multiple advertising sets (`peripheral.advertise.multipleSets`) | ⬜ | ⬜ | ➖ |
+| Extended / periodic advertising (`peripheral.advertise.extended`) | — | ⬜ | ➖ |
+| Peripheral connection events (`peripheral.centralConnections`) | ⬜ | ⬜ | ➖ |
+| Logs, errors, cancellation (`logs`, `errors`, `cancellation`) | ⬜ | ⬜ | ⬜ |
+
+Fake "—" = no F scenario (needs a radio). Background and accessory have F scenarios for the API
+plumbing only (stop/disable/list/remove); the behaviour itself is checked on P/M.
 
 ## Real-phone runs owed before the next gate (automated, need hardware)
 _None yet._
