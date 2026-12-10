@@ -413,6 +413,8 @@ class PlatformLogRecord {
 abstract class BleHostApi {
   /// Called first by every new Dart isolate (also after hot restart). Native closes every scan,
   /// connection, pending connect and subscription it opened before, then completes (B-LC-3).
+  /// Creates no OS Bluetooth manager (B-LC-2); on iOS the manager is created by
+  /// `requestPermissions`, which the core calls when it needs the radio state and it is unknown.
   @async
   void initialize();
 

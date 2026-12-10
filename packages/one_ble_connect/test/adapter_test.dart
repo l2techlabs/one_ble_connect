@@ -1,6 +1,7 @@
 // Core BleAdapter checks not covered by the conformance scenarios: initialize-once (B-LC-3
 // contract), de-duplication of repeated native states, the B-AD-2 radio wait, the power-off
-// teardown hook (B-AD-3), native log forwarding and resetCore.
+// teardown hook (B-AD-3), native log forwarding, resetCore, the misconfiguration guard on the
+// internal entry points (B-AD-4) and the location-services hook for scan() (B-AD-6).
 import 'dart:async';
 
 import 'package:fake_async/fake_async.dart';
@@ -23,6 +24,18 @@ final class _Platform extends BlePlatform {
   /// Throw [initializeError] synchronously from initialize (not as a failed future).
   bool initializeThrowsSync = false;
 
+  /// What checkPermissions / requestPermissions answer; null = everything granted.
+  PlatformPermissionStatus? permissions;
+
+  /// Runs inside requestPermissions (e.g. "the manager now exists, state becomes known").
+  void Function()? onRequest;
+
+  /// Thrown by the next checkPermissions.
+  Object? checkError;
+
+  /// The scanForLocation argument of each checkPermissions call.
+  final List<bool> checkedForLocation = [];
+
   /// One completer per getCapabilities call; the test completes them.
   final List<Completer<PlatformCapabilities>> capabilityFetches = [];
 
@@ -42,6 +55,30 @@ final class _Platform extends BlePlatform {
     final c = Completer<PlatformCapabilities>();
     capabilityFetches.add(c);
     return c.future;
+  }
+
+  @override
+  Future<PlatformPermissionStatus> checkPermissions(
+    List<PlatformRole> roles,
+    bool scanForLocation,
+  ) async {
+    calls.add('checkPermissions');
+    checkedForLocation.add(scanForLocation);
+    if (checkError case final e?) {
+      checkError = null;
+      throw e;
+    }
+    return permissions ?? PlatformPermissionStatus(overall: PlatformReadiness.ready, details: {});
+  }
+
+  @override
+  Future<PlatformPermissionStatus> requestPermissions(
+    List<PlatformRole> roles,
+    bool scanForLocation,
+  ) async {
+    calls.add('requestPermissions');
+    onRequest?.call();
+    return permissions ?? PlatformPermissionStatus(overall: PlatformReadiness.ready, details: {});
   }
 
   @override
@@ -162,7 +199,12 @@ void main() {
       expect(adapter.logLevel, BleLogLevel.warning);
       platform.calls.clear();
       await adapter.state;
-      expect(platform.calls, ['initialize', 'setNativeLogLevel(3)', 'getAdapterState']);
+      expect(platform.calls, [
+        'initialize',
+        'checkPermissions', // misconfiguration check, before any OS call (B-AD-4)
+        'setNativeLogLevel(3)',
+        'getAdapterState',
+      ]);
     });
   });
 
@@ -278,6 +320,44 @@ void main() {
         async.flushMicrotasks();
         expect(passed, isTrue);
       });
+    });
+  });
+
+  group('unknown state: the core asks once so the manager exists (iOS relaunch, B-LC-2)', () {
+    void managerOnRequest() {
+      platform.state = PlatformAdapterState.unknown;
+      platform.onRequest = () {
+        platform.state = PlatformAdapterState.poweredOn;
+        scheduleMicrotask(() => platform.states.add(PlatformAdapterState.poweredOn));
+      };
+    }
+
+    test('prepare() requests when checks pass but the state is unknown, then reports ready', () {
+      fakeAsync((async) {
+        managerOnRequest();
+        BleReadiness? result;
+        unawaited(BleAdapter.instance.prepare().then((r) => result = r));
+        async.flushMicrotasks();
+        expect(result, BleReadiness.ready);
+        expect(platform.calls.where((c) => c == 'requestPermissions'), hasLength(1));
+      });
+    });
+
+    test('requireRadio() requests once when the state is unknown', () {
+      fakeAsync((async) {
+        managerOnRequest();
+        var done = false;
+        unawaited(requireRadio().then((_) => done = true));
+        async.flushMicrotasks();
+        expect(done, isTrue);
+        expect(platform.calls.where((c) => c == 'requestPermissions'), hasLength(1));
+      });
+    });
+
+    test('no request when the state is already known', () async {
+      expect(await BleAdapter.instance.prepare(), BleReadiness.ready);
+      await requireRadio();
+      expect(platform.calls, isNot(contains('requestPermissions')));
     });
   });
 
@@ -427,6 +507,97 @@ void main() {
       expect(native.first.deviceId, const DeviceId('AA'));
       expect(native.first.category, 'native.android');
       await sub.cancel();
+    });
+  });
+
+  group('misconfiguration guard (B-AD-4)', () {
+    PlatformPermissionStatus misconfigured([String? fix]) => PlatformPermissionStatus(
+      overall: PlatformReadiness.misconfigured,
+      details: {},
+      misconfiguration: fix,
+    );
+
+    test('the internal entry points throw BleMisconfigured before any OS call', () async {
+      platform.permissions = misconfigured('add BLUETOOTH_SCAN to the manifest');
+      final fix = isA<BleMisconfigured>().having(
+        (e) => e.fix,
+        'fix',
+        'add BLUETOOTH_SCAN to the manifest',
+      );
+      await expectLater(corePlatform(), throwsA(fix));
+      await expectLater(requireRadio(), throwsA(fix));
+      await expectLater(requireLocationServices(), throwsA(fix));
+      expect(await adapter.prepare(), BleReadiness.misconfigured);
+      expect(platform.calls.toSet(), {'initialize', 'checkPermissions'});
+    });
+
+    test('without a fix text from native there is still one', () async {
+      platform.permissions = misconfigured();
+      await expectLater(
+        adapter.state,
+        throwsA(isA<BleMisconfigured>().having((e) => e.fix, 'fix', isNotEmpty)),
+      );
+    });
+
+    test('is checked again on the next use (not cached)', () async {
+      platform.permissions = misconfigured('fix');
+      await expectLater(adapter.state, throwsA(isA<BleMisconfigured>()));
+      platform.permissions = null;
+      expect(await adapter.state, AdapterState.poweredOn);
+      expect(platform.calls.where((c) => c == 'initialize'), hasLength(2));
+    });
+
+    test('a failing check is a BleException and fails initialization (B-ER-1)', () async {
+      platform.checkError = PlatformException(code: 'boom');
+      await expectLater(adapter.state, throwsA(isA<BleUnknownError>()));
+      expect(await adapter.state, AdapterState.poweredOn);
+      platform.checkError = PlatformException(code: 'boom');
+      await expectLater(adapter.checkPermissions(), throwsA(isA<BleUnknownError>()));
+      platform.checkError = PlatformException(code: 'boom');
+      await expectLater(adapter.prepare(), throwsA(isA<BleUnknownError>()));
+    });
+  });
+
+  group('location services for scan() (B-AD-6)', () {
+    final off = PlatformPermissionStatus(
+      overall: PlatformReadiness.locationServicesOff,
+      details: {'ACCESS_FINE_LOCATION': PlatformPermissionState.granted},
+    );
+
+    test('locationServicesOff → BlePermissionDenied([LOCATION_SERVICES])', () async {
+      await requireLocationServices();
+      platform.permissions = off;
+      await expectLater(
+        requireLocationServices(),
+        throwsA(
+          isA<BlePermissionDenied>()
+              .having((e) => e.permissions, 'permissions', ['LOCATION_SERVICES'])
+              .having((e) => e.permanent, 'permanent', isFalse),
+        ),
+      );
+      platform.permissions = null;
+      await requireLocationServices();
+    });
+
+    test('checks with the scanForLocation of the last request or prepare', () async {
+      await requireLocationServices();
+      expect(platform.checkedForLocation.last, isFalse);
+      await adapter.prepare(scanForLocation: true);
+      await requireLocationServices();
+      expect(platform.checkedForLocation.last, isTrue);
+      await adapter.checkPermissions();
+      expect(platform.checkedForLocation.last, isTrue, reason: 'checkPermissions keeps it');
+      await adapter.requestPermissions();
+      await requireLocationServices();
+      expect(platform.checkedForLocation.last, isFalse);
+    });
+
+    test('other permission results are left to the native call', () async {
+      platform.permissions = PlatformPermissionStatus(
+        overall: PlatformReadiness.permissionDenied,
+        details: {'BLUETOOTH_SCAN': PlatformPermissionState.denied},
+      );
+      await requireLocationServices();
     });
   });
 }

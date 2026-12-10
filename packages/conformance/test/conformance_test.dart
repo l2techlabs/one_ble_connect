@@ -48,6 +48,12 @@ void main() {
         'adapter.requestEnable',
         'adapter.openSettings',
         'errors.unsupportedEarly',
+        'adapter.prepare.misconfigured',
+        'adapter.prepare.ready',
+        'adapter.prepare.states',
+        'adapter.permissions.details',
+        'adapter.locationOff',
+        'adapter.locationOff.scanForLocation',
       ]),
     );
   });

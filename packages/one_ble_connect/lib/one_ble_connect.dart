@@ -10,3 +10,4 @@ export 'src/model/enums.dart';
 export 'src/model/errors.dart' hide gattStatusFromCode;
 export 'src/model/identifiers.dart';
 export 'src/model/log_record.dart' show BleLogRecord;
+export 'src/model/permissions.dart' show BlePermissionStatus;

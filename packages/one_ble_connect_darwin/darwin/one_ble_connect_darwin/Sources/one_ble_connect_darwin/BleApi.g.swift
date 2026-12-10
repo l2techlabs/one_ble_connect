@@ -1594,6 +1594,8 @@ var bleApiPigeonMethodCodec = FlutterStandardMethodCodec(readerWriter: BleApiPig
 protocol BleHostApi {
   /// Called first by every new Dart isolate (also after hot restart). Native closes every scan,
   /// connection, pending connect and subscription it opened before, then completes (B-LC-3).
+  /// Creates no OS Bluetooth manager (B-LC-2); on iOS the manager is created by
+  /// `requestPermissions`, which the core calls when it needs the radio state and it is unknown.
   func initialize() async throws
   func getAdapterState() async throws -> PlatformAdapterState
   func getCapabilities() async throws -> PlatformCapabilities
@@ -1650,6 +1652,8 @@ class BleHostApiSetup {
     let channelSuffix = messageChannelSuffix.count > 0 ? ".\(messageChannelSuffix)" : ""
     /// Called first by every new Dart isolate (also after hot restart). Native closes every scan,
     /// connection, pending connect and subscription it opened before, then completes (B-LC-3).
+    /// Creates no OS Bluetooth manager (B-LC-2); on iOS the manager is created by
+    /// `requestPermissions`, which the core calls when it needs the radio state and it is unknown.
     let initializeChannel = FlutterBasicMessageChannel(name: "dev.flutter.pigeon.one_ble_connect_platform_interface.BleHostApi.initialize\(channelSuffix)", binaryMessenger: binaryMessenger, codec: codec)
     if let api = api {
       initializeChannel.setMessageHandler { _, reply in
