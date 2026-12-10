@@ -15,7 +15,8 @@ final class ErrorContext {
   /// The device involved, if any.
   final DeviceId? deviceId;
 
-  /// The timeout category for native timeouts.
+  /// The timeout category for native timeouts. Every call site passes it; when it is missing a
+  /// native timeout is reported as `BleTimeoutOperation.connect` with `after` zero.
   final BleTimeoutOperation? timeoutOperation;
 
   /// The timeout that applied, if known.
@@ -24,7 +25,9 @@ final class ErrorContext {
 
 /// Bridge contract (ble_api.dart, PlatformErrorDetails.nativeDomain): Android native reports remote
 /// ATT errors with domain "gatt" and its own stack statuses with domain "gattStack" (classifying
-/// busy / resource / security cases into the matching PlatformErrorCode itself). As a safety net,
+/// busy / resource cases into the matching PlatformErrorCode itself). A stack authentication or
+/// encryption failure is reported as domain "gatt" with ATT code 0x05 (or 0x0F) and the stack
+/// constant's name in nativeName, so it maps to a security error. As a safety net,
 /// the documented BluetoothGatt stack constants that fall in the ATT application range are never
 /// treated as application errors even under "gatt": GATT_INTERNAL_ERROR, GATT_ERROR,
 /// GATT_CONNECTION_CONGESTED, GATT_CONNECTION_TIMEOUT.
@@ -153,17 +156,17 @@ BleException _fromDetails(PlatformErrorDetails d, String? message, ErrorContext 
 
 BleGattError _gattError(PlatformErrorDetails d, String? message) {
   final raw = d.nativeCode;
-  final attCode = raw != null && (d.nativeDomain == 'gatt' || d.nativeDomain == 'CBATTErrorDomain');
   GattStatus? status;
+  var attDomain = false;
   if (raw != null) {
-    final attDomain = d.nativeDomain == 'gatt' || d.nativeDomain == 'CBATTErrorDomain';
+    attDomain = d.nativeDomain == 'gatt' || d.nativeDomain == 'CBATTErrorDomain';
     final androidStack = d.nativeDomain == 'gatt' && _androidStackStatuses.contains(raw);
     if (attDomain && !androidStack) status = gattStatusFromCode(raw);
   }
   status ??= GattStatus.unlikelyError;
   return BleGattError(
     status: status,
-    isSecurity: attCode && _securityCodes.contains(raw) || _securityCodes.contains(status.code),
+    isSecurity: attDomain && _securityCodes.contains(raw),
     message: message,
     nativeCode: raw,
     nativeDetails: d.nativeName,

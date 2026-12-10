@@ -183,8 +183,9 @@ class PlatformErrorDetails {
   PlatformErrorCode code;
 
   /// Namespace of [nativeCode]: Android "gatt" (an ATT error from the remote device), "gattStack"
-  /// (a BluetoothGatt stack status; native classifies busy / resource / security cases into the
-  /// matching [code] itself), "scan" (SCAN_FAILED_*),
+  /// (a BluetoothGatt stack status; native classifies busy / resource cases into the matching [code]
+  /// itself and reports stack authentication/encryption failures as "gatt" with ATT 0x05/0x0F and
+  /// the stack constant in [nativeName]), "scan" (SCAN_FAILED_*),
   /// "advertise" (ADVERTISE_FAILED_*), "status" (BluetoothStatusCodes), "bond", "exception";
   /// iOS "CBErrorDomain", "CBATTErrorDomain", "NSError". Codes overlap across domains.
   String? nativeDomain;
