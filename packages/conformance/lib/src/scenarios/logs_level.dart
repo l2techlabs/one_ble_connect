@@ -7,7 +7,8 @@ import '../scenario.dart';
 /// logs.level — records only at/above the level; off → none (B-LG-1).
 ///
 /// The same activity runs at every level. At `trace` it gives the baseline; at each higher level
-/// exactly the baseline's records at or above that level must appear (F, where the activity is
+/// the set of levels seen must equal the baseline's levels at or above it (compared as sets of
+/// levels, not record by record; F, where the activity is
 /// deterministic: forwarded native trace records, debug call records, info state changes and a
 /// warning for a failed call). E/P check that nothing below the level appears.
 final Scenario logsLevel = Scenario(
@@ -17,6 +18,7 @@ final Scenario logsLevel = Scenario(
   run: (ctx) async {
     final adapter = BleAdapter.instance;
     final fake = ctx.fake;
+    final previous = adapter.logLevel;
     final got = <BleLogLevel>[];
     final sub = adapter.logs.listen((r) => got.add(r.level));
 
@@ -50,38 +52,43 @@ final Scenario logsLevel = Scenario(
       return seen;
     }
 
-    expect(adapter.logLevel, BleLogLevel.warning, reason: 'default');
-    expect(await at(BleLogLevel.off), isEmpty, reason: 'off emits nothing');
-    final baseline = await at(BleLogLevel.trace);
-    if (fake != null) {
-      expect(
-        baseline,
-        containsAll(<BleLogLevel>[
-          BleLogLevel.trace,
-          BleLogLevel.debug,
-          BleLogLevel.info,
-          BleLogLevel.warning,
-        ]),
-        reason: 'the F activity covers four levels',
-      );
-    }
-    // Raising the level step by step on the same listener: only records at and above it.
-    for (final threshold in [
-      BleLogLevel.debug,
-      BleLogLevel.info,
-      BleLogLevel.warning,
-      BleLogLevel.error,
-    ]) {
-      final seen = await at(threshold);
+    // Leave the target as found, also when a check fails (E/P keep their level).
+    try {
+      if (fake != null) expect(previous, BleLogLevel.warning, reason: 'default after install');
+      expect(await at(BleLogLevel.off), isEmpty, reason: 'off emits nothing');
+      final baseline = await at(BleLogLevel.trace);
       if (fake != null) {
         expect(
-          seen,
-          baseline.where((l) => l.index >= threshold.index).toSet(),
-          reason: 'level ${threshold.name}',
+          baseline,
+          containsAll(<BleLogLevel>[
+            BleLogLevel.trace,
+            BleLogLevel.debug,
+            BleLogLevel.info,
+            BleLogLevel.warning,
+          ]),
+          reason: 'the F activity covers four levels',
         );
       }
+      // Raising the level step by step on the same listener: only records at and above it.
+      for (final threshold in [
+        BleLogLevel.debug,
+        BleLogLevel.info,
+        BleLogLevel.warning,
+        BleLogLevel.error,
+      ]) {
+        final seen = await at(threshold);
+        if (fake != null) {
+          expect(
+            seen,
+            baseline.where((l) => l.index >= threshold.index).toSet(),
+            reason: 'level ${threshold.name}',
+          );
+        }
+      }
+      expect(await at(BleLogLevel.off), isEmpty, reason: 'off again emits nothing');
+    } finally {
+      await sub.cancel();
+      adapter.logLevel = previous;
     }
-    expect(await at(BleLogLevel.off), isEmpty, reason: 'off again emits nothing');
-    await sub.cancel();
   },
 );

@@ -20,13 +20,28 @@ final class _Platform extends BlePlatform {
   final StreamController<PlatformLogRecord> logs = StreamController.broadcast();
   Object? initializeError;
 
+  /// Throw [initializeError] synchronously from initialize (not as a failed future).
+  bool initializeThrowsSync = false;
+
+  /// One completer per getCapabilities call; the test completes them.
+  final List<Completer<PlatformCapabilities>> capabilityFetches = [];
+
   @override
-  Future<void> initialize() async {
+  Future<void> initialize() {
     calls.add('initialize');
     if (initializeError case final e?) {
       initializeError = null;
-      throw e;
+      if (initializeThrowsSync) throw e;
+      return Future.error(e);
     }
+    return Future.value();
+  }
+
+  @override
+  Future<PlatformCapabilities> getCapabilities() {
+    final c = Completer<PlatformCapabilities>();
+    capabilityFetches.add(c);
+    return c.future;
   }
 
   @override
@@ -52,6 +67,38 @@ final class _Platform extends BlePlatform {
     states.add(s);
   }
 }
+
+/// Capabilities tagged with [n] (in maxConnections) to tell fetches apart.
+PlatformCapabilities _caps(int n) => PlatformCapabilities(
+  osVersion: 'android 34',
+  central: true,
+  peripheral: false,
+  requestEnable: true,
+  scan: true,
+  scanModeHonoured: true,
+  scanFilterAddress: true,
+  extendedAdvertisingScan: true,
+  codedPhyScan: true,
+  legacyOnlyScan: true,
+  rawAdvertisementBytes: true,
+  foregroundScanPausesInBackground: false,
+  systemAutoReconnect: true,
+  connectionPriority: true,
+  phy2M: true,
+  phyCoded: true,
+  mtuRequest: true,
+  connectionRssi: true,
+  reliableWrite: true,
+  servicesChangedEvent: true,
+  subscribeModeChoice: true,
+  bond: true,
+  removeBond: false,
+  bondedDeviceList: true,
+  bondStateKnown: true,
+  systemConnectedDevices: true,
+  systemConnectionEvents: true,
+  maxConnections: n,
+);
 
 void main() {
   late _Platform platform;
@@ -82,6 +129,32 @@ void main() {
       expect(platform.calls.where((c) => c == 'initialize'), hasLength(2));
     });
 
+    test('a synchronously throwing initialize is not cached either', () async {
+      platform
+        ..initializeError = PlatformException(code: 'boom')
+        ..initializeThrowsSync = true;
+      await expectLater(adapter.state, throwsA(isA<BleUnknownError>()));
+      expect(await adapter.state, AdapterState.poweredOn);
+      expect(platform.calls.where((c) => c == 'initialize'), hasLength(2));
+    });
+
+    test(
+      'states: an initialize failure reaches the listener once; a new listener retries',
+      () async {
+        platform.initializeError = PlatformException(code: 'boom');
+        final errors = <Object>[];
+        final sub1 = adapter.states.listen((_) {}, onError: errors.add);
+        await pumpEventQueue();
+        expect(errors.single, isA<BleUnknownError>());
+        final got = <AdapterState>[];
+        final sub2 = adapter.states.listen(got.add);
+        await pumpEventQueue();
+        expect(got, [AdapterState.poweredOn]);
+        await sub1.cancel();
+        await sub2.cancel();
+      },
+    );
+
     test('resetCore resets the adapter: initialize again, log level back to default', () async {
       adapter.logLevel = BleLogLevel.trace;
       await adapter.state;
@@ -105,6 +178,57 @@ void main() {
     await pumpEventQueue();
     expect(got, [AdapterState.poweredOn, AdapterState.poweredOff, AdapterState.poweredOn]);
     await sub.cancel();
+  });
+
+  group('capabilities (B-LC-4)', () {
+    test('a failed fetch is not cached: the next call fetches again', () async {
+      final first = adapter.capabilities();
+      await pumpEventQueue();
+      platform.capabilityFetches.single.completeError(PlatformException(code: 'boom'));
+      await expectLater(first, throwsA(isA<BleUnknownError>()));
+      final second = adapter.capabilities();
+      await pumpEventQueue();
+      expect(platform.capabilityFetches, hasLength(2));
+      platform.capabilityFetches.last.complete(_caps(2));
+      expect((await second).maxConnections, 2);
+      expect((await adapter.capabilities()).maxConnections, 2);
+      expect(platform.capabilityFetches, hasLength(2));
+    });
+
+    test('a fetch overtaken by poweredOn never becomes the cache', () async {
+      final stale = adapter.capabilities();
+      await pumpEventQueue();
+      platform
+        ..emit(PlatformAdapterState.poweredOff)
+        ..emit(PlatformAdapterState.poweredOn);
+      await pumpEventQueue();
+      final fresh = adapter.capabilities();
+      await pumpEventQueue();
+      expect(platform.capabilityFetches, hasLength(2));
+      platform.capabilityFetches.last.complete(_caps(2));
+      expect((await fresh).maxConnections, 2);
+      // The overtaken fetch fails late: it must not clear the newer cache.
+      platform.capabilityFetches.first.completeError(PlatformException(code: 'late'));
+      await expectLater(stale, throwsA(isA<BleUnknownError>()));
+      expect((await adapter.capabilities()).maxConnections, 2);
+      expect(platform.capabilityFetches, hasLength(2));
+    });
+
+    test('a fetch overtaken by poweredOn that succeeds late is not cached', () async {
+      final stale = adapter.capabilities();
+      await pumpEventQueue();
+      platform
+        ..emit(PlatformAdapterState.poweredOff)
+        ..emit(PlatformAdapterState.poweredOn);
+      await pumpEventQueue();
+      platform.capabilityFetches.first.complete(_caps(1));
+      expect((await stale).maxConnections, 1);
+      final fresh = adapter.capabilities();
+      await pumpEventQueue();
+      expect(platform.capabilityFetches, hasLength(2));
+      platform.capabilityFetches.last.complete(_caps(2));
+      expect((await fresh).maxConnections, 2);
+    });
   });
 
   group('requireRadio (B-AD-2)', () {
@@ -178,6 +302,17 @@ void main() {
       expect(ran, ['a', 'b', 'a', 'b'], reason: 'again after the next poweredOn');
     });
 
+    test('handlers run before states listeners hear the change', () async {
+      final order = <String>[];
+      onPowerOff(() => order.add('handler'));
+      final sub = adapter.states.listen((s) => order.add('listener ${s.name}'));
+      await pumpEventQueue();
+      platform.emit(PlatformAdapterState.poweredOff);
+      await pumpEventQueue();
+      expect(order, ['listener poweredOn', 'handler', 'listener poweredOff']);
+      await sub.cancel();
+    });
+
     test('handlers see the new state', () async {
       AdapterState? seen;
       onPowerOff(() => unawaited(adapter.state.then((s) => seen = s)));
@@ -237,6 +372,44 @@ void main() {
         'setNativeLogLevel(1)',
         'setNativeLogLevel(5)',
       ]);
+    });
+
+    test('native records are filtered by logLevel (B-LG-1)', () async {
+      final records = <BleLogRecord>[];
+      final sub = adapter.logs.listen(records.add);
+      await adapter.state;
+      await pumpEventQueue();
+      records.clear();
+      platform.logs
+        ..add(PlatformLogRecord(level: 0, message: 'trace'))
+        ..add(PlatformLogRecord(level: 4, message: 'error'));
+      await pumpEventQueue();
+      expect(records.map((r) => (r.level, r.message)), [(BleLogLevel.error, 'error')]);
+      records.clear();
+      adapter.logLevel = BleLogLevel.off;
+      platform.logs
+        ..add(PlatformLogRecord(level: 0, message: 'trace'))
+        ..add(PlatformLogRecord(level: 4, message: 'error'));
+      await pumpEventQueue();
+      expect(records, isEmpty);
+      await sub.cancel();
+    });
+
+    test('a native log stream error is logged at warning; its end stops nothing else', () async {
+      final records = <BleLogRecord>[];
+      final sub = adapter.logs.listen(records.add);
+      await adapter.state;
+      platform.logs.addError(PlatformException(code: 'channel'));
+      await pumpEventQueue();
+      expect(
+        records.where((r) => r.level == BleLogLevel.warning).single.error,
+        isA<PlatformException>(),
+      );
+      await platform.logs.close();
+      platform.emit(PlatformAdapterState.poweredOff);
+      await pumpEventQueue();
+      expect(await adapter.state, AdapterState.poweredOff);
+      await sub.cancel();
     });
 
     test('native records are forwarded with level, category and device', () async {

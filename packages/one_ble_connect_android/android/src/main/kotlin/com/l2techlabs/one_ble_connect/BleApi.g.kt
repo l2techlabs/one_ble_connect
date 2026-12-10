@@ -1764,6 +1764,11 @@ interface BleHostApi {
   suspend fun requestPermissions(roles: List<PlatformRole>, scanForLocation: Boolean): PlatformPermissionStatus
   suspend fun requestEnable(): Boolean
   suspend fun openSettings(page: PlatformSettingsPage)
+  /**
+   * Minimum level of the records native sends on nativeLogs: 0 trace, 1 debug, 2 info,
+   * 3 warning, 4 error, 5 off (BleLogLevel.index). The core sends it after initialize and on
+   * every change of BleAdapter.logLevel.
+   */
   suspend fun setNativeLogLevel(level: Long)
   /**
    * Completes when the OS accepted the start request. Later failures (e.g. Android onScanFailed)
