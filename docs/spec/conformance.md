@@ -1,6 +1,6 @@
 # Conformance scenarios
 
-Status: **draft for G1** · Task: T-105 · Implements PLAN.md §5 layer L2.
+Status: **approved at G1 (2026-12-10)** · Task: T-105 · Implements PLAN.md §5 layer L2.
 
 One shared suite (`packages/conformance`) runs the same scenarios against every backend. Each
 scenario names the `behavior.md` rules it checks, where it runs, and in which phase it must pass.
@@ -277,11 +277,11 @@ L2CAP has no E target yet (E* stretch once netsim CoC support is confirmed); P i
 |---|---|---|---|---|
 | background.scan | filter with the peer's service: callback runs in a background isolate with the peer's results — with the app in the foreground and in the background (Android also after the process was killed); those results never appear on a `scan()` stream and `isScanning` stays `false` | B-BG-2 | P M | 5 |
 | background.stopScan | `stopScan()` → callback no longer invoked; F: native registration removed | — | F P M | 2 · 5 |
-| background.startScan.iosFilter | iOS: a filter without a service UUID → throws before any native call (error type: G1 Q2) | — | F | 2 |
+| background.startScan.iosFilter | iOS: a filter without a service UUID → `BleInvalidArgument` before any native call | B-BG-4 | F | 2 |
 | background.restoration | iOS relaunch restores session + subscription | B-BG-1 | M | 5 |
 | background.disableRestoration | after `disableRestoration()` the next launch creates managers lazily and `restored` replays nothing | — | F M | 2 · 5 |
 | background.fgs | Android FGS keeps session alive with screen off 10 min | B-BG-3 | M | 5 |
-| background.startForegroundService | F plumbing: config reaches native, second call is a no-op; iOS behaviour per G1 Q4 | — | F | 2 |
+| background.startForegroundService | F plumbing: config reaches native, second call is a no-op; iOS: start and stop throw `BleNotSupported` | B-BG-4 | F | 2 |
 | background.stopForegroundService | `stopForegroundService()` removes the notification; F: native service stopped; idempotent | — | F M | 2 · 5 |
 | accessory.pick | CDM / AccessorySetupKit picker returns device; cancel → null | — | F M | 2 · 5 |
 | accessory.listRemove | after a pick, `list()` contains the accessory; `remove()` → no longer listed | — | F M | 2 · 5 |
@@ -299,7 +299,9 @@ L2CAP has no E target yet (E* stretch once netsim CoC support is confirmed); P i
 
 ---
 
-## Questions for G1
+## Questions for G1 — all answered 2026-12-10: proposals accepted
+
+Resolved: Q1 accepted; Q2 `BleInvalidArgument`; Q3 core timer → `stopped(timeout)`; Q4 `BleNotSupported` on iOS; Q5 L1 exemption accepted; Q6 retags accepted; Q7 peer requirements built in Phase 3.
 
 1. **connect.failure** pins "any link drop before `connect()` completes → `BleConnectionFailed`".
    This refines B-CN-3 ("link-level failure"). Accept, or name another error?
