@@ -32,6 +32,8 @@ Time is fake: timeouts, backoff and throttle windows are checked exactly.
 **E image.** Android emulator system image API ≥ 31 (spike b used API 35 `google_apis`; pin the
 exact image in the CI workflow). Exception: `adapter.locationOff` also runs on an API 30 image.
 
+Exact UUIDs, properties, advertising payload and control-point bytes: `docs/spec/obc-conf.md` (single source for the virtual and the Bumble peer).
+
 **Peer.** The Bumble conformance peer (PLAN Appendix C): service `OBC-CONF` with static read, echo,
 512-byte long value, write-without-response sink with counter, notify counter, indicate, encrypted
 characteristic, descriptors, control point, L2CAP echo. Extra requirements from this suite (Phase 3
