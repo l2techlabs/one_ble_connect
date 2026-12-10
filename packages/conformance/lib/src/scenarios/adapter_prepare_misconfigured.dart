@@ -5,8 +5,8 @@ import '../scenario.dart';
 
 /// adapter.prepare.misconfigured — a missing permission / Info.plist key / target SDK < 31:
 /// `prepare()` returns `misconfigured` and every other entry point throws `BleMisconfigured`
-/// with the fix (B-AD-4). `checkPermissions` / `requestPermissions` report it as `overall`. The
-/// check runs before any OS call: the fake sees only `initialize` and the permission calls.
+/// with the fix (B-AD-4), `checkPermissions` / `requestPermissions` included. The check runs
+/// before any OS call: the fake sees only `initialize` and `checkPermissions`.
 final Scenario adapterPrepareMisconfigured = Scenario(
   id: 'adapter.prepare.misconfigured',
   rules: const ['B-AD-4'],
@@ -24,9 +24,9 @@ final Scenario adapterPrepareMisconfigured = Scenario(
       await adapter.prepare(roles: {BleRole.central, BleRole.peripheral}, scanForLocation: true),
       BleReadiness.misconfigured,
     );
-    expect((await adapter.checkPermissions()).overall, BleReadiness.misconfigured);
-    expect((await adapter.requestPermissions()).overall, BleReadiness.misconfigured);
 
+    await expectLater(adapter.checkPermissions(), misconfigured);
+    await expectLater(adapter.requestPermissions(), misconfigured);
     await expectLater(adapter.requestEnable(), misconfigured);
     await expectLater(adapter.openSettings(), misconfigured);
     await expectLater(adapter.openSettings(page: BleSettingsPage.app), misconfigured);
@@ -34,10 +34,9 @@ final Scenario adapterPrepareMisconfigured = Scenario(
     await expectLater(adapter.state, misconfigured);
     await expectLater(adapter.states.first, misconfigured);
 
-    expect(
-      fake.calls.map((c) => c.operation).toSet(),
-      {'initialize', 'checkPermissions', 'requestPermissions'},
-      reason: 'no OS call beyond the permission check (and the explicit request)',
-    );
+    expect(fake.calls.map((c) => c.operation).toSet(), {
+      'initialize',
+      'checkPermissions',
+    }, reason: 'no OS call beyond the permission check');
   },
 );

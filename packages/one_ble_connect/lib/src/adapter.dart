@@ -19,9 +19,8 @@ import 'model/permissions.dart';
 /// (api.md §2).
 ///
 /// If the app is misconfigured (missing manifest permission or Info.plist key, Android target SDK
-/// below 31), [prepare] returns [BleReadiness.misconfigured], [checkPermissions] and
-/// [requestPermissions] report it as `overall`, and every other call throws [BleMisconfigured]
-/// (B-AD-4).
+/// below 31), [prepare] returns [BleReadiness.misconfigured] and every other call, including
+/// [checkPermissions] and [requestPermissions], throws [BleMisconfigured] (B-AD-4).
 final class BleAdapter {
   BleAdapter._();
 
@@ -106,18 +105,18 @@ final class BleAdapter {
       _category,
       () => 'prepare(${roles.map((r) => r.name)}, scanForLocation: $scanForLocation)',
     );
-    var status = await core.permissions(roles, scanForLocation, request: false);
-    if (status.overall == BleReadiness.permissionDenied) {
-      status = await core.permissions(roles, scanForLocation, request: true);
+    BlePermissionStatus status;
+    try {
+      status = await core.permissions(roles, scanForLocation, request: false);
+      if (status.overall == BleReadiness.permissionDenied) {
+        status = await core.permissions(roles, scanForLocation, request: true);
+      }
+    } on BleMisconfigured {
+      return BleReadiness.misconfigured;
     }
     if (status.overall != BleReadiness.ready &&
         status.overall != BleReadiness.locationServicesOff) {
       return status.overall;
-    }
-    try {
-      await core.ready();
-    } on BleMisconfigured {
-      return BleReadiness.misconfigured;
     }
     await core.knownState();
     return switch (core.state) {
@@ -193,7 +192,6 @@ Future<void> requireRadio() => _core.requireRadio();
 @internal
 Future<void> requireLocationServices() async {
   final core = _core;
-  await core.ready();
   final s = await core.permissions(const {BleRole.central}, core.scanForLocation, request: false);
   if (s.overall == BleReadiness.locationServicesOff) {
     throw const BlePermissionDenied(
@@ -338,19 +336,13 @@ final class _AdapterCore {
     return c;
   }
 
-  /// check/requestPermissions. Initializes first but reports a misconfiguration in the status
-  /// instead of throwing (B-AD-4).
+  /// check/requestPermissions, after initialization (a misconfiguration throws, B-AD-4).
   Future<BlePermissionStatus> permissions(
     Set<BleRole> roles,
     bool scanForLocation, {
     required bool request,
   }) async {
-    BlePlatform p;
-    try {
-      p = await ready();
-    } on BleMisconfigured {
-      p = BlePlatform.instance; // initialized by the failed attempt
-    }
+    final p = await ready();
     final platformRoles = [
       for (final r in BleRole.values)
         if (roles.contains(r)) PlatformRole.values.byName(r.name),
