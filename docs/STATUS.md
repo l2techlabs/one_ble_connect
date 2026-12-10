@@ -3,7 +3,7 @@
 > Read first, update last. Updated after **every merged task**.
 
 **Stage:** 1 (Android + iOS) · **Phase:** 2 — Pure-Dart core (G1 approved 2026-12-10) · **Last updated:** 2026-12-10
-**Next action:** Phase 2 — T-206a (sessions: connect, cancel, state machine) in review (branch t-206a-sessions); then T-206b (central: system devices) and T-207 (operation queue). fake_async approved 2026-12-10.
+**Next action:** Phase 2 — T-206b (central: sessions list, system-connected / known devices, system connection events) in review (branch t-206b-system-devices); then T-207 (operation queue). fake_async approved 2026-12-10.
 `main` is protected: both `verify` checks required.
 
 | PR | Task | State |
@@ -27,7 +27,8 @@
 | #21 | T-204b permissions, prepare | merged |
 | #22 | T-205a scanning | merged |
 | #23 | T-205b scanning de-dup, throttle guard | merged |
-| — | T-206a sessions: connect, cancel, state machine (branch t-206a-sessions) | in review |
+| #24 | T-206a sessions: connect, cancel, state machine | merged |
+| — | T-206b central: sessions, system devices, connection events (branch t-206b-system-devices) | in review |
 
 ## Phase 0 tasks
 
@@ -66,7 +67,8 @@
 | T-204b | Core · BleAdapter: permissions, prepare, location | done (#21; scan half of `adapter.locationOff*` moved to T-205a) |
 | T-205a | Core · Scanning: single scan, timeout, filters, advertisement | done (#22) |
 | T-205b | Core · Scanning: de-dup, throttle guard, failures, options | done (#23) |
-| T-206a | Core · Sessions: connect, cancel, state machine | in review |
+| T-206a | Core · Sessions: connect, cancel, state machine | done (#24) |
+| T-206b | Core · Central: sessions list, system-connected and known devices, connection events | in review |
 
 ## Blocked / needed from the maintainer
 
@@ -98,8 +100,8 @@ Scenario groups: `docs/spec/conformance.md`.
 | Request enable (`adapter.requestEnable`) | 🟩 | ⬜ | ➖ |
 | Scan with filters (`scan`) | 🟩 (every F scan scenario) | ⬜ | ⬜ (address filter ➖) |
 | Extended-advertising scan (`scan.extended`) | — | ⬜ | ⬜ (automatic) |
-| System devices and connection events (`central`) | ⬜ | ⬜ (events: CDM only) | ⬜ |
-| Connect, multi-device (`connect`) | 🟨 (T-206a in review: 11 F scenarios; `peerDisconnect`, `multi` with T-207) | ⬜ | ⬜ |
+| System devices and connection events (`central`) | 🟩 (T-206b in review: `central.sessions`, `systemConnected`, `knownDevices`, `systemConnectionEvents`) | ⬜ (events: CDM only) | ⬜ |
+| Connect, multi-device (`connect`) | 🟨 (11 F scenarios, T-206a; `peerDisconnect`, `multi` with T-207) | ⬜ | ⬜ |
 | Reconnect policies (`reconnect`) | ⬜ | ⬜ | ⬜ |
 | Operation queue (`queue`) | ⬜ | ⬜ | ⬜ |
 | GATT client (`gatt`) | ⬜ | ⬜ | ⬜ (reliable write ➖) |
@@ -115,7 +117,7 @@ Scenario groups: `docs/spec/conformance.md`.
 | Multiple advertising sets (`peripheral.advertise.multipleSets`) | ⬜ | ⬜ | ➖ |
 | Extended / periodic advertising (`peripheral.advertise.extended`) | — | ⬜ | ➖ |
 | Peripheral connection events (`peripheral.centralConnections`) | ⬜ | ⬜ | ➖ |
-| Logs, errors, cancellation (`logs`, `errors`, `cancellation`) | 🟨 (`logs.level`, `errors.unsupportedEarly`; `logs.record` T-206a in review) | ⬜ | ⬜ |
+| Logs, errors, cancellation (`logs`, `errors`, `cancellation`) | 🟨 (`logs.level`, `errors.unsupportedEarly`; `logs.record`) | ⬜ | ⬜ |
 
 Fake "—" = no F scenario (needs a radio). Background and accessory have F scenarios for the API
 plumbing only (stop/disable/list/remove); the behaviour itself is checked on P/M.

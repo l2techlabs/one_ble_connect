@@ -12,14 +12,16 @@ import 'core/guards.dart';
 import 'core/logger.dart';
 import 'model/capabilities.dart';
 import 'model/connect.dart';
+import 'model/devices.dart';
 import 'model/enums.dart';
 import 'model/errors.dart';
 import 'model/identifiers.dart';
 import 'model/scan.dart';
 import 'session.dart';
+import 'system_devices.dart';
 
-/// The central role: scanning and connecting (api.md §3). The system-device calls land with
-/// T-206b.
+/// The central role: scanning, connecting and the devices the OS knows (api.md §3).
+/// `bondedDevices` lands with security (T-212b).
 final class BleCentral {
   BleCentral._();
 
@@ -135,6 +137,40 @@ final class BleCentral {
   /// The open sessions: every session from its `connect` until it is `closed`, including one
   /// still connecting. A copy; it does not change later.
   List<BleSession> get sessions => openSessions();
+
+  /// Devices connected to the OS by any app, this one included. iOS requires a non-empty
+  /// [withServices] (empty → [BleInvalidArgument]) and lists only devices offering one of them;
+  /// Android lists every connected LE device whatever [withServices] says. Not connected for this
+  /// app: use [connect] with the id.
+  ///
+  /// Before any native call: [BleNotSupported] where `capabilities.systemConnectedDevices` is
+  /// false (B-ER-2), the argument check, then the radio must be on (B-AD-2). A native failure is
+  /// a [BleException] (B-ER-1).
+  Future<List<BleDevice>> systemConnectedDevices({List<BleUuid> withServices = const []}) =>
+      systemConnected(withServices);
+
+  /// Devices this app has seen before (a scan, a connection, an earlier run), by id, without
+  /// scanning; ids the OS does not know are left out. Waits for a usable radio first (B-AD-2).
+  /// Android: an id that is a valid address but unknown to the OS is left out as well.
+  Future<List<BleDevice>> knownDevices(List<DeviceId> ids) => known(ids);
+
+  /// OS connect / disconnect events of devices that offer one of [services] or have one of [ids]
+  /// (D-14; iOS 13+; Android only for CDM-associated devices). Single-subscription; the native
+  /// registration starts on listen and stops when the last listener cancels (the returned future
+  /// completes once it stopped). Listeners share one native registration whose filter is the union
+  /// of theirs: a listener that gives only [ids] gets only those devices, a listener with
+  /// [services] gets every event of the shared registration (events carry no services), and with
+  /// neither filter it gets every event.
+  ///
+  /// Where `capabilities.systemConnectionEvents` is false the stream emits [BleNotSupported] and
+  /// closes before any native call (B-ER-2); where native refuses (Android without a CDM
+  /// association) it emits the [BleNotSupported] native reports, then closes. The radio must be on
+  /// (B-AD-2). When the adapter leaves `poweredOn` it emits [BlePoweredOff] and closes, like a
+  /// scan (B-AD-3). A failure of the native event stream ends every listener with it.
+  Stream<SystemConnectionEvent> systemConnectionEvents({
+    List<BleUuid> services = const [],
+    List<DeviceId> ids = const [],
+  }) => systemEvents(services, ids);
 }
 
 const String _category = 'scan';
@@ -147,6 +183,7 @@ _CentralCore _core = _CentralCore();
 void resetCentral() {
   _core.dispose();
   _core = _CentralCore();
+  resetSystemEvents();
 }
 
 final class _Scan {

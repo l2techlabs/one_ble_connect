@@ -1,7 +1,7 @@
 # one_ble_connect — Master Plan
 
-> **Status:** Phase 2 in progress — T-201a, T-202, T-203, T-215a, T-216a, T-204a, T-204b, T-205a, T-205b done; T-206a (sessions: connect, cancel, state machine) in review; ADR-0008/0009 approved
-> **Next action:** review and merge T-206a; then T-206b / T-207 (see docs/STATUS.md)
+> **Status:** Phase 2 in progress — T-201a, T-202, T-203, T-215a, T-216a, T-204a, T-204b, T-205a, T-205b, T-206a done; T-206b (central: system devices, connection events) in review; ADR-0008/0009 approved
+> **Next action:** review and merge T-206b; then T-207 (see docs/STATUS.md)
 > **Last updated:** 2026-12-10 — G1 approved; §2 matrix updated (D-15)
 
 A free, complete Bluetooth Low Energy (BLE) plugin for Flutter, with central and peripheral roles.

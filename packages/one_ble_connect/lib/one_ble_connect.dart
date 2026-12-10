@@ -8,6 +8,7 @@ export 'src/central.dart' show BleCentral;
 export 'src/model/attributes.dart';
 export 'src/model/capabilities.dart' show BleCapabilities;
 export 'src/model/connect.dart';
+export 'src/model/devices.dart' show BleDevice, SystemConnectionEvent;
 export 'src/model/enums.dart';
 export 'src/model/errors.dart' hide gattStatusFromCode;
 export 'src/model/identifiers.dart';
