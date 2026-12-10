@@ -62,7 +62,7 @@ devices running 31+ [S20]. So the rule depends on **both** numbers:
 | App target SDK | Device SDK | Scan | Connect / GATT | Advertise / GATT server | Location for scan results |
 |---|---|---|---|---|---|
 | any | ≤ 28 | `BLUETOOTH_ADMIN` (install-time) | `BLUETOOTH` | `BLUETOOTH_ADMIN` | `ACCESS_COARSE_LOCATION` suffices [S3] |
-| ≤ 28 | 29–30 | same | same | same | `ACCESS_COARSE_LOCATION` suffices ("An App targeting Android Q or later must have `ACCESS_FINE_LOCATION`") [S3] |
+| ≤ 28 | 29–30 | same | same | same | `ACCESS_COARSE_LOCATION` suffices (FINE is required only when targeting 29+: "An App targeting Android Q or later must have `ACCESS_FINE_LOCATION`") [S3] |
 | ≥ 29 | 29–30 | same | same | same | `ACCESS_FINE_LOCATION` [S3]; `ACCESS_BACKGROUND_LOCATION` to discover from a service / in background [S19] |
 | ≤ 30 | ≥ 31 | legacy `BLUETOOTH`/`BLUETOOTH_ADMIN` + location, as for target ≤ 30 above [S3] ("For apps targeting R or lower, this requires … BLUETOOTH_ADMIN") | same | same | `ACCESS_FINE_LOCATION` (target 29–30) / `COARSE` (target ≤ 28) [S3] |
 | ≥ 31 | ≥ 31 | `BLUETOOTH_SCAN` (runtime) | `BLUETOOTH_CONNECT` (runtime) | `BLUETOOTH_ADVERTISE` (runtime) | none with `usesPermissionFlags="neverForLocation"`, else `ACCESS_FINE_LOCATION` [S19][S3] |
@@ -89,7 +89,14 @@ off location services turns off Bluetooth scanning"; on Android 12 and higher, a
 <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" android:maxSdkVersion="30"/>
 ```
 
-Source of each line: [S19]. This is the **central-only default**. Opt-in, declared by the app itself
+Source of each line: [S19]. This is the **central-only default**.
+
+**Proposed for G1 — minimum app target SDK 31.** The `maxSdkVersion="30"` caps above are device
+levels, so this manifest does not grant the legacy permissions that row 4 of §2.1 (target ≤ 30 on a
+31+ device) needs. Proposal: the plugin supports apps targeting API 31 or higher only, and
+`prepare()` reports a clear configuration error otherwise *(design inference)*. Flutter 3.44 templates
+already target a newer level. Alternative if rejected: document that such apps must lift the caps
+with `tools:remove="android:maxSdkVersion"`. Opt-in, declared by the app itself
 (not merged by the plugin):
 
 - Peripheral role: `<uses-permission android:name="android.permission.BLUETOOTH_ADVERTISE"/>` [S19].
