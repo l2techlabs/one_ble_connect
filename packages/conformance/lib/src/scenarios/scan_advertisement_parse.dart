@@ -10,7 +10,7 @@ import 'scan_support.dart';
 /// advertisement (docs/spec/obc-conf.md): name, service and solicited UUIDs, manufacturer and
 /// service data, tx power, connectable; `rssi` in −127..+20; `timestamp` within the test window and
 /// non-decreasing; `rawBytes` equals the air bytes where `rawAdvertisementBytes`, else null; PHYs.
-/// F runs the Android profile, then the iOS one.
+/// F runs the Android profile (PHYs reported), then the iOS one (no PHYs).
 final Scenario scanAdvertisementParse = Scenario(
   id: 'scan.advertisement.parse',
   rules: const [],
@@ -39,10 +39,15 @@ final Scenario scanAdvertisementParse = Scenario(
         expect(r.timestamp.isAfter(end), isFalse, reason: 'timestamp in the test window');
         if (last != null) expect(r.timestamp.isBefore(last), isFalse, reason: 'non-decreasing');
         last = r.timestamp;
-        expect(a.primaryPhy, anyOf(AdvertisementPhy.le1M, AdvertisementPhy.unknown));
-        // Legacy advertising has no secondary PHY: `none` where reported (api.md enum), else
-        // `unknown`.
-        expect(a.secondaryPhy, anyOf(AdvertisementPhy.none, AdvertisementPhy.unknown));
+        // Legacy advertising: primary LE 1M and no secondary PHY (`none`, api.md
+        // AdvertisementPhy). Where the platform reports no PHYs at all (iOS, Android < 26) both
+        // are `unknown`.
+        if (a.primaryPhy == AdvertisementPhy.unknown) {
+          expect(a.secondaryPhy, AdvertisementPhy.unknown, reason: 'no PHYs reported');
+        } else {
+          expect(a.primaryPhy, AdvertisementPhy.le1M);
+          expect(a.secondaryPhy, AdvertisementPhy.none);
+        }
         if (caps.rawAdvertisementBytes) {
           expect(a.rawBytes, _airBytes());
         } else {

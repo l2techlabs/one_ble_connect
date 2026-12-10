@@ -405,6 +405,26 @@ void main() {
     await s.sub.cancel();
   });
 
+  test('address is re-applied against the deviceId, case-insensitively (OR stays exact)', () async {
+    final s = listen(
+      central.scan(
+        filters: const [
+          ScanFilter(address: 'aa:bb:cc:dd:ee:01', namePrefix: 'X'),
+          ScanFilter(name: 'Other'),
+        ],
+      ),
+    );
+    await pumpEventQueue();
+    final id = platform.lastScanId;
+    platform
+      ..report(id, _result('AA:BB:CC:DD:EE:01', localName: 'Xa')) // filter 1, other case
+      ..report(id, _result('AA:BB:CC:DD:EE:02', localName: 'Xb')) // passed filter 2 natively only
+      ..report(id, _result('AA:BB:CC:DD:EE:03', localName: 'Other')); // filter 2
+    await pumpEventQueue();
+    expect(s.results.map((r) => r.deviceId.value), ['AA:BB:CC:DD:EE:01', 'AA:BB:CC:DD:EE:03']);
+    await s.sub.cancel();
+  });
+
   test('conditions are re-applied in the core: a native superset is narrowed (B-SC-3)', () async {
     final s = listen(
       central.scan(
